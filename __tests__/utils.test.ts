@@ -7,6 +7,9 @@ import {
   withRetry
 } from '../src/utils'
 import * as path from 'path'
+import * as http from 'http'
+import * as https from 'https'
+import { AddressInfo } from 'net'
 
 const oldEnv = process.env
 
@@ -494,4 +497,45 @@ describe('Configure Proxy', () => {
     const agent = configureProxy('')
     expect(agent).toBeDefined()
   })
+})
+
+describe('Proxy CONNECT status handling', () => {
+  let proxy: http.Server
+  let status: number
+  let port: number
+
+  beforeAll(async () => {
+    proxy = http.createServer()
+    proxy.on('connect', (_req, socket) => {
+      socket.end(
+        `HTTP/1.1 ${status} X\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}`
+      )
+    })
+    await new Promise<void>(r => proxy.listen(0, '127.0.0.1', r))
+    port = (proxy.address() as AddressInfo).port
+  })
+
+  afterAll(() => {
+    proxy.close()
+  })
+
+  const request = (): Promise<number | undefined> => {
+    const agent = configureProxy(`http://127.0.0.1:${port}`)
+    return new Promise((resolve, reject) => {
+      const req = https.get('https://example.invalid/', { agent }, res =>
+        resolve(res.statusCode)
+      )
+      req.on('error', reject)
+    })
+  }
+
+  it.each([202, 204, 403, 407])(
+    'rejects CONNECT reply %i instead of replaying it',
+    async code => {
+      status = code
+      await expect(request()).rejects.toThrow(
+        `Proxy CONNECT failed with HTTP ${code}`
+      )
+    }
+  )
 })

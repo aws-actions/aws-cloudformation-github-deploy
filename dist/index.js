@@ -76154,6 +76154,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.StrictHttpsProxyAgent = void 0;
 exports.isUrl = isUrl;
 exports.parseTags = parseTags;
 exports.parseARNs = parseARNs;
@@ -76314,6 +76315,27 @@ function withRetry(operation_1) {
         }
     });
 }
+// Treat any non-200 proxy CONNECT reply as a failed connection.
+class StrictHttpsProxyAgent extends https_proxy_agent_1.HttpsProxyAgent {
+    connect(req, opts) {
+        const _super = Object.create(null, {
+            connect: { get: () => super.connect }
+        });
+        return __awaiter(this, void 0, void 0, function* () {
+            let status;
+            req.once('proxyConnect', (connect) => {
+                status = connect.statusCode;
+            });
+            const socket = yield _super.connect.call(this, req, opts);
+            if (status !== 200) {
+                socket.destroy();
+                throw new Error(`Proxy CONNECT failed with HTTP ${status}`);
+            }
+            return socket;
+        });
+    }
+}
+exports.StrictHttpsProxyAgent = StrictHttpsProxyAgent;
 function configureProxy(proxyServer) {
     const proxyFromEnv = process.env.HTTP_PROXY || process.env.http_proxy;
     if (proxyFromEnv || proxyServer) {
@@ -76327,7 +76349,7 @@ function configureProxy(proxyServer) {
             proxyToSet = proxyFromEnv;
         }
         if (proxyToSet) {
-            return new https_proxy_agent_1.HttpsProxyAgent(proxyToSet);
+            return new StrictHttpsProxyAgent(proxyToSet);
         }
     }
 }
