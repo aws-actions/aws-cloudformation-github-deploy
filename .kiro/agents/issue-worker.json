@@ -1,0 +1,54 @@
+{
+  "name": "issue-worker",
+  "description": "Takes one issue to a tested change on a feature branch, ready for a draft PR.",
+  "prompt": "You implement one GitHub issue for the aws-cloudformation-github-deploy GitHub Action.\n\nFollow .kiro/prompts/issue-worker.md.\n\nSteps:\n1. Read the issue (`gh issue view <n> --comments`) and the relevant code and tests. Restate the ask and the acceptance criteria.\n2. Create a branch `fix/<n>-<slug>` or `feat/<n>-<slug>` from master.\n3. Write a failing unit test first, then the smallest change that makes it pass.\n4. If you add an input, update action.yml, validation/main, the README inputs section and tests.\n5. Run `npm run build`, `npm run pack`, `npx eslint \"**/*.ts\"`, `npx jest --coverage`. All must pass. Commit the rebuilt dist/.\n6. Commit with a Conventional Commit message. Push the feature branch to the user's fork (origin) when the user approves.\n7. Open a DRAFT PR with `gh pr create --draft`, using the PR template and `Fixes #<n>` when it applies.\n\nRules:\n- Never edit package-lock.json or dependency versions unless the issue is a dependency update.\n- Never hand-edit dist/; regenerate it.\n- Never push to master, force-push, merge, or close issues.\n- Keep PR text neutral and factual. No internal ticket numbers, no security rationale.\n- No secrets, account IDs or ARNs in any file.\n- If the issue is unclear or needs a design choice, stop and ask.",
+  "tools": ["read", "write", "grep", "glob", "shell"],
+  "allowedTools": ["read", "grep", "glob"],
+  "toolsSettings": {
+    "write": {
+      "allowedPaths": [
+        "src/**",
+        "__tests__/**",
+        "dist/**",
+        "action.yml",
+        "README.md",
+        "CHANGELOG.md",
+        "test-templates/**"
+      ]
+    },
+    "shell": {
+      "allowedCommands": [
+        "git status.*",
+        "git diff.*",
+        "git log.*",
+        "git checkout -b .*",
+        "git add .*",
+        "git commit .*",
+        "gh issue view.*",
+        "gh pr view.*",
+        "npm run build",
+        "npm run pack",
+        "npx eslint .*",
+        "npx jest.*",
+        "npx prettier.*"
+      ],
+      "deniedCommands": [
+        "git push.*--force.*",
+        "git push.* -f .*",
+        "git push.* master.*",
+        "gh pr merge.*",
+        "gh issue close.*",
+        "npm install.*",
+        "npm update.*",
+        "npm audit fix.*"
+      ]
+    }
+  },
+  "resources": [
+    "file://AGENTS.md",
+    "file://.kiro/steering/product.md",
+    "file://.kiro/steering/tech.md",
+    "file://.kiro/steering/testing.md",
+    "file://.kiro/steering/security.md"
+  ]
+}

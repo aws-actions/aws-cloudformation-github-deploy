@@ -1,0 +1,19 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Minimal stack for action integration tests. No IAM, no networking.
+
+Parameters:
+  ParameterValue:
+    Type: String
+    Default: initial
+
+Resources:
+  TestParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Type: String
+      Value: !Ref ParameterValue
+
+Outputs:
+  ParameterName:
+    Description: Name of the created SSM parameter
+    Value: !Ref TestParameter
