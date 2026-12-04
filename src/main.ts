@@ -33,9 +33,7 @@ export type CreateStackInputWithName = CreateStackCommandInput & {
 export type CreateChangeSetInput = CreateChangeSetCommandInput
 export type InputNoFailOnEmptyChanges = '1' | '0'
 export type InputCapabilities =
-  | 'CAPABILITY_IAM'
-  | 'CAPABILITY_NAMED_IAM'
-  | 'CAPABILITY_AUTO_EXPAND'
+  'CAPABILITY_IAM' | 'CAPABILITY_NAMED_IAM' | 'CAPABILITY_AUTO_EXPAND'
 
 export type Inputs = {
   [key: string]: string
