@@ -2,10 +2,10 @@
 
 ## Layers
 
-| Layer             | Where                                                   | Runs                                       | AWS needed        |
-| ----------------- | ------------------------------------------------------- | ------------------------------------------ | ----------------- |
-| Unit              | `__tests__/*.test.ts` (jest)                            | every PR, `npm test`                       | no                |
-| Integration / e2e | `test-templates/` + `.github/workflows/integration.yml` | manual dispatch or `run-integration` label | yes, test account |
+| Layer             | Where                                            | Runs                     | AWS needed        |
+| ----------------- | ------------------------------------------------ | ------------------------ | ----------------- |
+| Unit              | `__tests__/*.test.ts` (jest)                     | every PR, `npm test`     | no                |
+| Integration / e2e | `test-templates/`, run by hand outside this repo | manual, before a release | yes, test account |
 
 ## Unit tests
 
