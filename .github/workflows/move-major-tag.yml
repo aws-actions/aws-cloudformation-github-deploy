@@ -1,0 +1,39 @@
+name: Move major tag
+
+# Points the major tag (for example v2) at a released version tag.
+# Manual only. Waits for approval from the release-approval environment.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Released version without the v prefix, for example 2.3.0'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  move-tag:
+    name: Move major tag
+    runs-on: ubuntu-latest
+    environment: release-approval
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Validate version
+        run: |
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::Version must look like 2.3.0"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Move tag
+        run: |
+          major="v${VERSION%%.*}"
+          git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null || { echo "::error::Tag v$VERSION does not exist"; exit 1; }
+          git tag -f "$major" "v$VERSION"
+          git push --force origin "refs/tags/$major"
+          echo "$major now points at v$VERSION ($(git rev-parse --short "v$VERSION"))" >> "$GITHUB_STEP_SUMMARY"

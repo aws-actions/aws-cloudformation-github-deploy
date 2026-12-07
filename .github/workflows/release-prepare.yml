@@ -1,0 +1,96 @@
+name: Release prepare
+
+# Monthly: opens a reminder issue when there are unreleased commits.
+# On demand: opens a PR that bumps the version and adds a changelog section.
+# Tagging and moving the major tag are separate, manual steps (docs/RELEASING.md).
+
+on:
+  schedule:
+    - cron: '0 9 1 * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New version without the v prefix, for example 2.3.0'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  reminder:
+    name: Monthly release check
+    if: github.event_name == 'schedule' && github.repository == 'aws-actions/aws-cloudformation-github-deploy'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Open reminder issue if unreleased commits exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*.*.*')
+          count=$(git rev-list --count "$last"..HEAD)
+          if [ "$count" -gt 0 ]; then
+            gh issue create \
+              --title "Release check: $count commits since $last" \
+              --body "There are $count commits on the default branch since $last. See docs/RELEASING.md and run the Release prepare workflow if a release is due."
+          fi
+
+  prepare:
+    name: Prepare release PR
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Validate version
+        run: |
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::Version must look like 2.3.0"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+      - name: Bump version
+        run: npm version "$VERSION" --no-git-tag-version
+      - name: Add changelog section
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*.*.*')
+          git log "$last"..HEAD --pretty='- %s' > "$RUNNER_TEMP/entries.md"
+          {
+            sed -n '1,/^## \[Unreleased\]/p' CHANGELOG.md
+            echo
+            echo "## [$VERSION] - $(date -u +%F)"
+            echo
+            cat "$RUNNER_TEMP/entries.md"
+            sed -n '/^## \[Unreleased\]/,$p' CHANGELOG.md | tail -n +2
+          } > "$RUNNER_TEMP/CHANGELOG.new"
+          mv "$RUNNER_TEMP/CHANGELOG.new" CHANGELOG.md
+      - name: Rebuild dist
+        run: |
+          npm ci
+          npm run build
+          npm run pack
+      - name: Open pull request
+        run: |
+          branch="release/v$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add package.json package-lock.json CHANGELOG.md dist
+          git commit -m "chore(release): v$VERSION"
+          git push origin "$branch"
+          gh pr create --draft --base "${{ github.event.repository.default_branch }}" --head "$branch" \
+            --title "chore(release): v$VERSION" \
+            --body "Version bump and changelog draft for v$VERSION. Edit the changelog wording, then merge and follow docs/RELEASING.md."
