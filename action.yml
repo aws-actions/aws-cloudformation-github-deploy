@@ -14,6 +14,9 @@ inputs:
   template:
     description: "The path or URL to the CloudFormation template"
     required: false
+  stack-policy:
+    description: "A stack policy to apply to the stack after the change set is executed. Accepts a path to a JSON file, an S3 URL, or the policy JSON itself. Not applied in 'create-only' or 'execute-only' mode, or when 'no-execute-changeset' is true"
+    required: false
   capabilities:
     description: "The comma-delimited list of stack template capabilities to acknowledge. Defaults to 'CAPABILITY_IAM'"
     required: false

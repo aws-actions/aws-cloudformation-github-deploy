@@ -68,6 +68,7 @@ const createSchema = baseSchema.extend({
         `Invalid deployment-mode: ${val}. Only 'REVERT_DRIFT' is supported.`
       )
     }),
+  'stack-policy': z.string().optional().transform(emptyToUndefined),
   's3-bucket': z.string().optional().transform(emptyToUndefined),
   's3-prefix': z.string().optional().transform(emptyToUndefined),
   'execute-change-set-id': z
