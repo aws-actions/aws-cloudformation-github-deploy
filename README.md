@@ -211,6 +211,10 @@ Override parameters using a local JSON file: `"file:///${{ github.workspace }}/p
 ]
 ```
 
+#### capabilities (OPTIONAL)
+
+A comma-delimited list of capabilities to acknowledge, for example `CAPABILITY_IAM,CAPABILITY_NAMED_IAM`. The default is `CAPABILITY_IAM`. Because an empty value uses the default, set `capabilities: none` to send no capabilities. A template that needs a capability then fails in CloudFormation instead of being acknowledged.
+
 > You can learn more about [AWS CloudFormation](https://aws.amazon.com/cloudformation/)
 
 ## Credentials and Region

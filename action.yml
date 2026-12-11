@@ -15,7 +15,7 @@ inputs:
     description: "The path or URL to the CloudFormation template"
     required: false
   capabilities:
-    description: "The comma-delimited list of stack template capabilities to acknowledge. Defaults to 'CAPABILITY_IAM'"
+    description: "The comma-delimited list of stack template capabilities to acknowledge. Defaults to 'CAPABILITY_IAM'. Set to 'none' to acknowledge no capabilities"
     required: false
     default: "CAPABILITY_IAM"
   parameter-overrides:
