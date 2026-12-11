@@ -16,7 +16,8 @@ import {
   waitUntilStackOperationComplete,
   updateStack,
   deployStack,
-  executeExistingChangeSet
+  executeExistingChangeSet,
+  deleteStack
 } from '../src/deploy'
 import * as core from '@actions/core'
 
@@ -565,6 +566,74 @@ describe('Deploy error scenarios', () => {
       )
 
       expect(result.stackId).toBe('test-stack-id')
+    })
+  })
+
+  describe('deleteStack', () => {
+    const existing = (extra: Partial<Stack> = {}): Stack => ({
+      StackName: 'TestStack',
+      StackId: 'test-stack-id',
+      StackStatus: StackStatus.CREATE_COMPLETE,
+      CreationTime: new Date(),
+      ...extra
+    })
+
+    it('does nothing when the stack does not exist', async () => {
+      const notFound = new CloudFormationServiceException({
+        name: 'ValidationError',
+        $fault: 'client',
+        $metadata: { httpStatusCode: 400 },
+        message: 'Stack with id TestStack does not exist'
+      })
+      notFound.name = 'ValidationError'
+      mockCfnClient.on(DescribeStacksCommand).rejects(notFound)
+
+      await deleteStack(cfn, 'TestStack', 60)
+
+      expect(mockCfnClient.commandCalls(DeleteStackCommand)).toHaveLength(0)
+    })
+
+    it('fails without deleting when termination protection is enabled', async () => {
+      mockCfnClient.on(DescribeStacksCommand).resolves({
+        Stacks: [existing({ EnableTerminationProtection: true })]
+      })
+
+      await expect(deleteStack(cfn, 'TestStack', 60)).rejects.toThrow(
+        'termination protection'
+      )
+      expect(mockCfnClient.commandCalls(DeleteStackCommand)).toHaveLength(0)
+    })
+
+    it('deletes the stack and waits for completion', async () => {
+      mockCfnClient
+        .on(DescribeStacksCommand)
+        .resolvesOnce({ Stacks: [existing()] })
+        .resolves({
+          Stacks: [existing({ StackStatus: StackStatus.DELETE_COMPLETE })]
+        })
+      mockCfnClient.on(DeleteStackCommand).resolves({})
+
+      await deleteStack(cfn, 'TestStack', 60)
+
+      expect(mockCfnClient.commandCalls(DeleteStackCommand)).toHaveLength(1)
+      expect(
+        mockCfnClient.commandCalls(DeleteStackCommand)[0].args[0].input
+          .StackName
+      ).toBe('test-stack-id')
+    })
+
+    it('fails when the deletion fails', async () => {
+      mockCfnClient
+        .on(DescribeStacksCommand)
+        .resolvesOnce({ Stacks: [existing()] })
+        .resolves({
+          Stacks: [existing({ StackStatus: StackStatus.DELETE_FAILED })]
+        })
+      mockCfnClient.on(DeleteStackCommand).resolves({})
+
+      await expect(deleteStack(cfn, 'TestStack', 60)).rejects.toThrow(
+        'Stack deletion failed'
+      )
     })
   })
 
