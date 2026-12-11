@@ -78365,9 +78365,13 @@ class EventPollerImpl {
             try {
                 let allEvents = [];
                 let nextToken;
-                let hitSeenEvent = false;
-                // Paginate, but stop early when we hit an event we've already seen
-                // (API returns newest-first, so older = already processed)
+                let reachedKnownEvents = false;
+                // Same window filterNewEvents() applies below
+                const oldestRelevant = new Date(this.deploymentStartTime.getTime() - 30000);
+                // Paginate, but stop early when we hit an event we've already seen or
+                // one from before this deployment (API returns newest-first, so
+                // everything after it is older still). Without the time check the first
+                // poll, which has seen nothing yet, pages through the whole stack history.
                 do {
                     const command = new client_cloudformation_1.DescribeEventsCommand({
                         StackName: this.stackName,
@@ -78377,13 +78381,14 @@ class EventPollerImpl {
                     const pageEvents = response.OperationEvents || [];
                     for (const event of pageEvents) {
                         const eventId = event.EventId || this.createEventId(event);
-                        if (this.seenEventIds.has(eventId)) {
-                            hitSeenEvent = true;
+                        if (this.seenEventIds.has(eventId) ||
+                            (event.Timestamp && event.Timestamp < oldestRelevant)) {
+                            reachedKnownEvents = true;
                             break;
                         }
                         allEvents.push(event);
                     }
-                    nextToken = hitSeenEvent ? undefined : response.NextToken;
+                    nextToken = reachedKnownEvents ? undefined : response.NextToken;
                 } while (nextToken);
                 // Filter for deployment time window
                 const newEvents = this.filterNewEvents(allEvents);
