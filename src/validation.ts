@@ -19,7 +19,8 @@ const emptyToUndefined = (val?: string) =>
 // One line per supported DeploymentConfig key. `satisfies` makes the compiler
 // reject keys that are not on the SDK's DeploymentConfig type.
 const deploymentConfigSchema = z.strictObject({
-  Mode: z.enum(Object.values(DeploymentConfigMode)).optional()
+  Mode: z.enum(Object.values(DeploymentConfigMode)).optional(),
+  DisableRollback: z.boolean().optional()
 }) satisfies z.ZodType<DeploymentConfig>
 
 // Accepts YAML or JSON (JSON is valid YAML). Empty input means not set.
@@ -48,7 +49,13 @@ function parseDeploymentConfig(val?: string): DeploymentConfig | undefined {
       .join('; ')
     throw new Error(`Invalid deployment-config: ${details}`)
   }
-  return Object.keys(result.data).length > 0 ? result.data : undefined
+  const config = result.data
+  if (config.Mode === 'EXPRESS' && config.DisableRollback === undefined) {
+    throw new Error(
+      'Invalid deployment-config: Mode EXPRESS disables rollback by default; set DisableRollback to true or false explicitly'
+    )
+  }
+  return Object.keys(config).length > 0 ? config : undefined
 }
 
 const baseSchema = z.object({
@@ -155,7 +162,18 @@ export function validateAndParseInputs(
 
   if (mode === 'execute-only') {
     return executeSchema.parse(inputs)
-  } else {
-    return createSchema.parse(inputs)
   }
+
+  const parsed = createSchema.parse(inputs)
+  // disable-rollback defaults to false in action.yml, so 'unset' and 'false'
+  // look the same. It counts as set only when true.
+  if (
+    parsed['deployment-config']?.DisableRollback === false &&
+    parsed['disable-rollback'] === true
+  ) {
+    throw new Error(
+      'Conflicting rollback settings: disable-rollback is true but deployment-config DisableRollback is false; remove one or make them match'
+    )
+  }
+  return parsed
 }

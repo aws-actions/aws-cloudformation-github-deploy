@@ -690,7 +690,7 @@ describe('Deploy error scenarios', () => {
           StackName: 'TestStack',
           TemplateBody: '{}',
           Capabilities: [],
-          DeploymentConfig: { Mode: 'EXPRESS' }
+          DeploymentConfig: { Mode: 'EXPRESS', DisableRollback: false }
         },
         'test-cs',
         false,
@@ -701,10 +701,14 @@ describe('Deploy error scenarios', () => {
 
       expect(
         mockCfnClient.commandCalls(DeleteStackCommand)[0].args[0].input
-      ).toMatchObject({ DeploymentConfig: { Mode: 'EXPRESS' } })
+      ).toMatchObject({
+        DeploymentConfig: { Mode: 'EXPRESS', DisableRollback: false }
+      })
       expect(
         mockCfnClient.commandCalls(CreateChangeSetCommand)[0].args[0].input
-      ).toMatchObject({ DeploymentConfig: { Mode: 'EXPRESS' } })
+      ).toMatchObject({
+        DeploymentConfig: { Mode: 'EXPRESS', DisableRollback: false }
+      })
       expect(result.stackId).toBe('new-stack-id')
     })
 

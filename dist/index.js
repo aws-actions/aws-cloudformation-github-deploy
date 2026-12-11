@@ -79876,7 +79876,8 @@ const emptyToUndefined = (val) => val && val.trim().length > 0 ? val : undefined
 // One line per supported DeploymentConfig key. `satisfies` makes the compiler
 // reject keys that are not on the SDK's DeploymentConfig type.
 const deploymentConfigSchema = zod_1.z.strictObject({
-    Mode: zod_1.z.enum(Object.values(client_cloudformation_1.DeploymentConfigMode)).optional()
+    Mode: zod_1.z.enum(Object.values(client_cloudformation_1.DeploymentConfigMode)).optional(),
+    DisableRollback: zod_1.z.boolean().optional()
 });
 // Accepts YAML or JSON (JSON is valid YAML). Empty input means not set.
 function parseDeploymentConfig(val) {
@@ -79903,7 +79904,11 @@ function parseDeploymentConfig(val) {
             .join('; ');
         throw new Error(`Invalid deployment-config: ${details}`);
     }
-    return Object.keys(result.data).length > 0 ? result.data : undefined;
+    const config = result.data;
+    if (config.Mode === 'EXPRESS' && config.DisableRollback === undefined) {
+        throw new Error('Invalid deployment-config: Mode EXPRESS disables rollback by default; set DisableRollback to true or false explicitly');
+    }
+    return Object.keys(config).length > 0 ? config : undefined;
 }
 const baseSchema = zod_1.z.object({
     mode: zod_1.z
@@ -79998,13 +80003,19 @@ const executeSchema = baseSchema.extend({
     's3-prefix': zod_1.z.string().optional().transform(emptyToUndefined)
 });
 function validateAndParseInputs(inputs) {
+    var _a;
     const mode = inputs.mode || 'create-and-execute';
     if (mode === 'execute-only') {
         return executeSchema.parse(inputs);
     }
-    else {
-        return createSchema.parse(inputs);
+    const parsed = createSchema.parse(inputs);
+    // disable-rollback defaults to false in action.yml, so 'unset' and 'false'
+    // look the same. It counts as set only when true.
+    if (((_a = parsed['deployment-config']) === null || _a === void 0 ? void 0 : _a.DisableRollback) === false &&
+        parsed['disable-rollback'] === true) {
+        throw new Error('Conflicting rollback settings: disable-rollback is true but deployment-config DisableRollback is false; remove one or make them match');
     }
+    return parsed;
 }
 
 
