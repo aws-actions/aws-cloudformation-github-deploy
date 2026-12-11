@@ -77,6 +77,25 @@ Create change sets that can revert resource drift:
     deployment-mode: 'REVERT_DRIFT'
 ```
 
+### Express Deployments
+
+Set `deployment-config` to a YAML or JSON object that maps to the CloudFormation `DeploymentConfig` structure. Supported keys are `Mode` (`STANDARD` or `EXPRESS`) and `DisableRollback` (`true` or `false`). `EXPRESS` completes stack operations when resource configuration is applied, without waiting for resources to become ready to serve traffic. Unknown keys and invalid values fail the action. When empty, nothing is sent.
+
+```yaml
+- name: Deploy with express mode
+  uses: aws-actions/aws-cloudformation-github-deploy@v2
+  with:
+    name: MyStack
+    template: myStack.yaml
+    deployment-config: |
+      Mode: EXPRESS
+      DisableRollback: false
+```
+
+JSON also works: `deployment-config: '{"Mode":"EXPRESS","DisableRollback":false}'`.
+
+Express mode turns rollback off by default (see the [express mode guide](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-express-mode.html) and the [DeploymentConfig reference](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_DeploymentConfig.html)). To avoid a surprise, the action requires `DisableRollback` to be set explicitly whenever `Mode` is `EXPRESS`; set it to `false` to keep rollback. `DisableRollback` may also be used with `STANDARD` or without `Mode`. The action fails before calling AWS if `DisableRollback` is `false` in `deployment-config` while the `disable-rollback` input is `true`. Because `disable-rollback` defaults to `false`, it counts as set only when it is `true`.
+
 ### PR Review Workflow
 
 Automatically comment on pull requests with change set details:

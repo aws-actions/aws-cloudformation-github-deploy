@@ -5,6 +5,7 @@ import {
   CreateChangeSetCommandInput,
   CreateStackCommandInput,
   Capability,
+  DeploymentConfig,
   CloudFormationServiceException
 } from '@aws-sdk/client-cloudformation'
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
@@ -18,7 +19,7 @@ import {
   getStackOutputs,
   executeExistingChangeSet
 } from './deploy'
-import { isUrl, configureProxy } from './utils'
+import { isUrl, configureProxy, parseBoolean } from './utils'
 import { validateAndParseInputs } from './validation'
 import { NodeHttpHandler } from '@smithy/node-http-handler'
 import { EventMonitorImpl, EventMonitorConfig } from './event-streaming'
@@ -28,6 +29,7 @@ export type CreateStackInputWithName = CreateStackCommandInput & {
   StackName: string
   IncludeNestedStacksChangeSet?: boolean
   DeploymentMode?: 'REVERT_DRIFT'
+  DeploymentConfig?: DeploymentConfig
 }
 
 export type CreateChangeSetInput = CreateChangeSetCommandInput
@@ -88,6 +90,9 @@ export async function run(): Promise<void> {
         { required: false }
       ),
       'deployment-mode': core.getInput('deployment-mode', { required: false }),
+      'deployment-config': core.getInput('deployment-config', {
+        required: false
+      }),
       's3-bucket': core.getInput('s3-bucket', { required: false }),
       's3-prefix': core.getInput('s3-prefix', { required: false }),
       'execute-change-set-id': core.getInput('execute-change-set-id', {
@@ -156,7 +161,8 @@ export async function run(): Promise<void> {
           cfn,
           inputs.name,
           inputs['execute-change-set-id']!,
-          maxWaitTime
+          maxWaitTime,
+          parseBoolean(inputs['disable-rollback'])
         )
         core.setOutput('stack-id', stackId || 'UNKNOWN')
 
@@ -226,6 +232,7 @@ export async function run(): Promise<void> {
       EnableTerminationProtection: inputs['termination-protection'],
       IncludeNestedStacksChangeSet: inputs['include-nested-stacks-change-set'],
       DeploymentMode: inputs['deployment-mode'],
+      DeploymentConfig: inputs['deployment-config'],
       Parameters: inputs['parameter-overrides']
     }
 

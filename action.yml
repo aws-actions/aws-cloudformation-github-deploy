@@ -75,6 +75,9 @@ inputs:
   deployment-mode:
     description: "The deployment mode for the change set. Use 'REVERT_DRIFT' to create a change set that reverts drift. Defaults to standard deployment."
     required: false
+  deployment-config:
+    description: "Deployment configuration passed to CloudFormation as the DeploymentConfig structure, as a YAML or JSON object. Supports 'Mode' (STANDARD or EXPRESS) and 'DisableRollback' (true or false). EXPRESS completes the operation when resource configuration is applied, without waiting for resources to become ready to serve traffic, and disables rollback by default, so DisableRollback must be set explicitly with EXPRESS. If DisableRollback is false, the disable-rollback input must not be true. Leave empty to not send a value."
+    required: false
 outputs:
   stack-id:
     description: "The id of the deployed stack. In addition, any outputs declared in the deployed CloudFormation stack will also be set as outputs for the action, e.g. if the stack has a stack output named 'foo', this action will also have an output named 'foo'."

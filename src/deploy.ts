@@ -148,14 +148,16 @@ export async function executeExistingChangeSet(
   cfn: CloudFormationClient,
   stackName: string,
   changeSetId: string,
-  maxWaitTime = 21000
+  maxWaitTime = 21000,
+  disableRollback = false
 ): Promise<string | undefined> {
   core.debug(`Executing existing change set: ${changeSetId}`)
 
   await cfn.send(
     new ExecuteChangeSetCommand({
       ChangeSetName: changeSetId,
-      StackName: stackName
+      StackName: stackName,
+      ...(disableRollback ? { DisableRollback: true } : {})
     })
   )
 
@@ -333,7 +335,8 @@ export async function updateStack(
   noExecuteChangeSet: boolean,
   noDeleteFailedChangeSet: boolean,
   maxWaitTime = 21000,
-  onChangeSetReady?: () => void
+  onChangeSetReady?: () => void,
+  disableRollback = false
 ): Promise<{ stackId?: string; changeSetInfo?: ChangeSetInfo }> {
   core.debug('Creating CloudFormation Change Set')
   const createResponse = await cfn.send(new CreateChangeSetCommand(params))
@@ -392,7 +395,9 @@ export async function updateStack(
   await cfn.send(
     new ExecuteChangeSetCommand({
       ChangeSetName: params.ChangeSetName,
-      StackName: params.StackName
+      StackName: params.StackName,
+      // Sent only when true, so the API default applies otherwise
+      ...(disableRollback ? { DisableRollback: true } : {})
     })
   )
 
@@ -500,9 +505,18 @@ function buildCreateChangeSetParams(
     NotificationARNs: params.NotificationARNs,
     Tags: params.Tags,
     ChangeSetType: 'CREATE',
-    IncludeNestedStacks: params.IncludeNestedStacksChangeSet
+    IncludeNestedStacks: params.IncludeNestedStacksChangeSet,
     // DeploymentMode is not valid for CREATE change sets
+    ...deploymentConfig(params)
   }
+}
+
+function deploymentConfig(
+  params: CreateStackInputWithName
+): Pick<CreateChangeSetInput, 'DeploymentConfig'> {
+  return params.DeploymentConfig
+    ? { DeploymentConfig: params.DeploymentConfig }
+    : {}
 }
 
 function buildUpdateChangeSetParams(
@@ -523,7 +537,8 @@ function buildUpdateChangeSetParams(
     Tags: params.Tags,
     ChangeSetType: 'UPDATE',
     IncludeNestedStacks: params.IncludeNestedStacksChangeSet,
-    DeploymentMode: params.DeploymentMode // Only valid for UPDATE change sets
+    DeploymentMode: params.DeploymentMode, // Only valid for UPDATE change sets
+    ...deploymentConfig(params)
   }
 }
 
@@ -543,7 +558,12 @@ export async function deployStack(
     core.info(
       `Stack ${params.StackName} is in ROLLBACK_COMPLETE state. Deleting stack and recreating.`
     )
-    await cfn.send(new DeleteStackCommand({ StackName: params.StackName }))
+    await cfn.send(
+      new DeleteStackCommand({
+        StackName: params.StackName,
+        ...deploymentConfig(params)
+      })
+    )
     await waitUntilStackDeleteComplete(
       { client: cfn, maxWaitTime, minDelay: 5 },
       { StackName: params.StackName }
@@ -563,7 +583,8 @@ export async function deployStack(
       noExecuteChangeSet,
       noDeleteFailedChangeSet,
       maxWaitTime,
-      onChangeSetReady
+      onChangeSetReady,
+      params.DisableRollback
     )
   }
 
@@ -578,7 +599,8 @@ export async function deployStack(
     noExecuteChangeSet,
     noDeleteFailedChangeSet,
     maxWaitTime,
-    onChangeSetReady
+    onChangeSetReady,
+    params.DisableRollback
   )
 }
 
