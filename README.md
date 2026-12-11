@@ -77,6 +77,25 @@ Create change sets that can revert resource drift:
     deployment-mode: 'REVERT_DRIFT'
 ```
 
+### Express Deployments
+
+Set `deployment-config` to a YAML or JSON object that maps to the CloudFormation `DeploymentConfig` structure. Supported keys are `Mode` (`STANDARD` or `EXPRESS`) and `DisableRollback` (`true` or `false`). `EXPRESS` completes stack operations when resource configuration is applied, without waiting for resources to become ready to serve traffic. Unknown keys and invalid values fail the action. When empty, nothing is sent.
+
+```yaml
+- name: Deploy with express mode
+  uses: aws-actions/aws-cloudformation-github-deploy@v2
+  with:
+    name: MyStack
+    template: myStack.yaml
+    deployment-config: |
+      Mode: EXPRESS
+      DisableRollback: false
+```
+
+JSON also works: `deployment-config: '{"Mode":"EXPRESS","DisableRollback":false}'`.
+
+Express mode turns rollback off by default (see the [express mode guide](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-express-mode.html) and the [DeploymentConfig reference](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_DeploymentConfig.html)). To avoid a surprise, the action requires `DisableRollback` to be set explicitly whenever `Mode` is `EXPRESS`; set it to `false` to keep rollback. `DisableRollback` may also be used with `STANDARD` or without `Mode`. The action fails before calling AWS if `DisableRollback` is `false` in `deployment-config` while the `disable-rollback` input is `true`. Because `disable-rollback` defaults to `false`, it counts as set only when it is `true`.
+
 ### PR Review Workflow
 
 Automatically comment on pull requests with change set details:
@@ -204,6 +223,18 @@ Applies a [stack policy](https://docs.aws.amazon.com/AWSCloudFormation/latest/Us
     stack-policy: stack-policy.json
 ```
 
+#### use-previous-template (OPTIONAL)
+
+Set `use-previous-template: true` to update an existing stack with its current template, for example to change only parameters or tags. Omit `template` in this case. The action fails if `template` is also set, or if the stack does not exist yet.
+
+```yaml
+- uses: aws-actions/aws-cloudformation-github-deploy@v2
+  with:
+    name: MyStack
+    use-previous-template: true
+    parameter-overrides: 'ImageTag=v2'
+```
+
 #### parameter-overrides (OPTIONAL)
 
 To override parameter values in the template you can provide a string or a file that is either local or an URL.
@@ -222,6 +253,10 @@ Override parameters using a local JSON file: `"file:///${{ github.workspace }}/p
   }
 ]
 ```
+
+#### capabilities (OPTIONAL)
+
+A comma-delimited list of capabilities to acknowledge, for example `CAPABILITY_IAM,CAPABILITY_NAMED_IAM`. The default is `CAPABILITY_IAM`. Because an empty value uses the default, set `capabilities: none` to send no capabilities. A template that needs a capability then fails in CloudFormation instead of being acknowledged.
 
 > You can learn more about [AWS CloudFormation](https://aws.amazon.com/cloudformation/)
 

@@ -5,6 +5,7 @@ import {
   CreateChangeSetCommandInput,
   CreateStackCommandInput,
   Capability,
+  DeploymentConfig,
   CloudFormationServiceException
 } from '@aws-sdk/client-cloudformation'
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
@@ -19,7 +20,7 @@ import {
   setStackPolicy,
   executeExistingChangeSet
 } from './deploy'
-import { isUrl, configureProxy } from './utils'
+import { isUrl, configureProxy, parseBoolean } from './utils'
 import { validateAndParseInputs } from './validation'
 import { NodeHttpHandler } from '@smithy/node-http-handler'
 import { EventMonitorImpl, EventMonitorConfig } from './event-streaming'
@@ -29,6 +30,8 @@ export type CreateStackInputWithName = CreateStackCommandInput & {
   StackName: string
   IncludeNestedStacksChangeSet?: boolean
   DeploymentMode?: 'REVERT_DRIFT'
+  UsePreviousTemplate?: boolean
+  DeploymentConfig?: DeploymentConfig
 }
 
 export type CreateChangeSetInput = CreateChangeSetCommandInput
@@ -55,6 +58,9 @@ export async function run(): Promise<void> {
       name: core.getInput('name', { required: true }),
       template: core.getInput('template', { required: false }),
       'stack-policy': core.getInput('stack-policy', { required: false }),
+      'use-previous-template': core.getInput('use-previous-template', {
+        required: false
+      }),
       capabilities: core.getInput('capabilities', { required: false }),
       'parameter-overrides': core.getInput('parameter-overrides', {
         required: false
@@ -90,6 +96,9 @@ export async function run(): Promise<void> {
         { required: false }
       ),
       'deployment-mode': core.getInput('deployment-mode', { required: false }),
+      'deployment-config': core.getInput('deployment-config', {
+        required: false
+      }),
       's3-bucket': core.getInput('s3-bucket', { required: false }),
       's3-prefix': core.getInput('s3-prefix', { required: false }),
       'execute-change-set-id': core.getInput('execute-change-set-id', {
@@ -158,7 +167,8 @@ export async function run(): Promise<void> {
           cfn,
           inputs.name,
           inputs['execute-change-set-id']!,
-          maxWaitTime
+          maxWaitTime,
+          parseBoolean(inputs['disable-rollback'])
         )
         core.setOutput('stack-id', stackId || 'UNKNOWN')
 
@@ -181,7 +191,9 @@ export async function run(): Promise<void> {
     let templateBody
     let templateUrl
 
-    if (isUrl(inputs.template!)) {
+    if (inputs['use-previous-template']) {
+      core.debug('Using the template of the existing stack')
+    } else if (isUrl(inputs.template!)) {
       core.debug('Using CloudFormation Stack from Amazon S3 Bucket')
       templateUrl = inputs.template
     } else {
@@ -228,6 +240,8 @@ export async function run(): Promise<void> {
       EnableTerminationProtection: inputs['termination-protection'],
       IncludeNestedStacksChangeSet: inputs['include-nested-stacks-change-set'],
       DeploymentMode: inputs['deployment-mode'],
+      UsePreviousTemplate: inputs['use-previous-template'] || undefined,
+      DeploymentConfig: inputs['deployment-config'],
       Parameters: inputs['parameter-overrides']
     }
 

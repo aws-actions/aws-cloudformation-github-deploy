@@ -12,13 +12,17 @@ inputs:
     description: "The name of the CloudFormation stack"
     required: true
   template:
-    description: "The path or URL to the CloudFormation template"
+    description: "The path or URL to the CloudFormation template. Required unless 'use-previous-template' is true"
     required: false
   stack-policy:
     description: "A stack policy to apply to the stack after the change set is executed. Accepts a path to a JSON file, an S3 URL, or the policy JSON itself. Not applied in 'create-only' or 'execute-only' mode, or when 'no-execute-changeset' is true"
     required: false
+  use-previous-template:
+    description: "Reuse the template of the existing stack instead of providing one (default: false). Only valid when updating an existing stack, and cannot be combined with 'template'. Use it to change parameters or tags only"
+    required: false
+    default: false
   capabilities:
-    description: "The comma-delimited list of stack template capabilities to acknowledge. Defaults to 'CAPABILITY_IAM'"
+    description: "The comma-delimited list of stack template capabilities to acknowledge. Defaults to 'CAPABILITY_IAM'. Set to 'none' to acknowledge no capabilities"
     required: false
     default: "CAPABILITY_IAM"
   parameter-overrides:
@@ -77,6 +81,9 @@ inputs:
     required: false
   deployment-mode:
     description: "The deployment mode for the change set. Use 'REVERT_DRIFT' to create a change set that reverts drift. Defaults to standard deployment."
+    required: false
+  deployment-config:
+    description: "Deployment configuration passed to CloudFormation as the DeploymentConfig structure, as a YAML or JSON object. Supports 'Mode' (STANDARD or EXPRESS) and 'DisableRollback' (true or false). EXPRESS completes the operation when resource configuration is applied, without waiting for resources to become ready to serve traffic, and disables rollback by default, so DisableRollback must be set explicitly with EXPRESS. If DisableRollback is false, the disable-rollback input must not be true. Leave empty to not send a value."
     required: false
 outputs:
   stack-id:

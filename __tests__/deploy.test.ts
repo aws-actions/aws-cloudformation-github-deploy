@@ -637,6 +637,81 @@ describe('Deploy error scenarios', () => {
       expect(result.stackId).toBe('new-stack-id')
     })
 
+    it('sends DeploymentConfig on delete and create change set when mode is set', async () => {
+      // First call: getStack returns ROLLBACK_COMPLETE
+      // Second call: waitUntilStackDeleteComplete sees DELETE_COMPLETE
+      // Third call: waitUntilStackOperationComplete after execute
+      mockCfnClient
+        .on(DescribeStacksCommand)
+        .resolvesOnce({
+          Stacks: [
+            {
+              StackName: 'TestStack',
+              StackId: 'test-stack-id',
+              StackStatus: StackStatus.ROLLBACK_COMPLETE,
+              CreationTime: new Date()
+            }
+          ]
+        })
+        .resolvesOnce({
+          Stacks: [
+            {
+              StackName: 'TestStack',
+              StackId: 'test-stack-id',
+              StackStatus: StackStatus.DELETE_COMPLETE,
+              CreationTime: new Date()
+            }
+          ]
+        })
+        .resolves({
+          Stacks: [
+            {
+              StackName: 'TestStack',
+              StackId: 'new-stack-id',
+              StackStatus: StackStatus.CREATE_COMPLETE,
+              CreationTime: new Date()
+            }
+          ]
+        })
+
+      mockCfnClient.on(DeleteStackCommand).resolves({})
+      mockCfnClient
+        .on(CreateChangeSetCommand)
+        .resolves({ Id: 'test-cs-id', StackId: 'new-stack-id' })
+      mockCfnClient.on(DescribeChangeSetCommand).resolves({
+        Status: ChangeSetStatus.CREATE_COMPLETE,
+        Changes: [{ Type: 'Resource' }]
+      })
+      mockCfnClient.on(ExecuteChangeSetCommand).resolves({})
+
+      const result = await deployStack(
+        cfn,
+        {
+          StackName: 'TestStack',
+          TemplateBody: '{}',
+          Capabilities: [],
+          DeploymentConfig: { Mode: 'EXPRESS', DisableRollback: false }
+        },
+        'test-cs',
+        false,
+        false,
+        false,
+        60
+      )
+
+      expect(
+        mockCfnClient.commandCalls(DeleteStackCommand)[0].args[0].input
+      ).toMatchObject({
+        DeploymentConfig: { Mode: 'EXPRESS', DisableRollback: false }
+      })
+      expect(
+        mockCfnClient.commandCalls(CreateChangeSetCommand)[0].args[0].input
+      ).toMatchObject({
+        DeploymentConfig: { Mode: 'EXPRESS', DisableRollback: false }
+      })
+      expect(result.stackId).toBe('new-stack-id')
+    })
+
     it('does not delete stack when not in ROLLBACK_COMPLETE state', async () => {
       mockCfnClient.on(DescribeStacksCommand).resolves({
         Stacks: [
@@ -721,6 +796,161 @@ describe('Deploy error scenarios', () => {
       )
 
       expect(mockCfnClient.commandCalls(DeleteStackCommand)).toHaveLength(1)
+      expect(result.stackId).toBe('new-stack-id')
+    })
+
+    it('sends UsePreviousTemplate when updating an existing stack', async () => {
+      mockCfnClient.on(DescribeStacksCommand).resolves({
+        Stacks: [
+          {
+            StackName: 'TestStack',
+            StackId: 'test-stack-id',
+            StackStatus: StackStatus.UPDATE_COMPLETE,
+            CreationTime: new Date()
+          }
+        ]
+      })
+      mockCfnClient.on(CreateChangeSetCommand).resolves({ Id: 'test-cs-id' })
+      mockCfnClient.on(DescribeChangeSetCommand).resolves({
+        Status: ChangeSetStatus.CREATE_COMPLETE,
+        Changes: [{ Type: 'Resource' }]
+      })
+      mockCfnClient.on(ExecuteChangeSetCommand).resolves({})
+
+      await deployStack(
+        cfn,
+        { StackName: 'TestStack', UsePreviousTemplate: true },
+        'test-cs',
+        false,
+        false,
+        false,
+        60
+      )
+
+      const input = mockCfnClient.commandCalls(CreateChangeSetCommand)[0]
+        .args[0].input
+      expect(input.ChangeSetType).toBe('UPDATE')
+      expect(input.UsePreviousTemplate).toBe(true)
+      expect(input.TemplateBody).toBeUndefined()
+    })
+
+    it('fails when UsePreviousTemplate is set and the stack does not exist', async () => {
+      const notFound = new CloudFormationServiceException({
+        name: 'ValidationError',
+        $fault: 'client',
+        $metadata: { httpStatusCode: 400 },
+        message: 'Stack with id TestStack does not exist'
+      })
+      notFound.name = 'ValidationError'
+      mockCfnClient.on(DescribeStacksCommand).rejects(notFound)
+
+      await expect(
+        deployStack(
+          cfn,
+          { StackName: 'TestStack', UsePreviousTemplate: true },
+          'test-cs',
+          false,
+          false,
+          false,
+          60
+        )
+      ).rejects.toThrow("Cannot use 'use-previous-template'")
+      expect(mockCfnClient.commandCalls(CreateChangeSetCommand)).toHaveLength(0)
+    })
+
+    it('handles delete completing via ValidationError', async () => {
+      const validationError = new CloudFormationServiceException({
+        name: 'ValidationError',
+        $fault: 'client',
+        $metadata: { httpStatusCode: 400 },
+        message: 'Stack does not exist'
+      })
+      validationError.name = 'ValidationError'
+
+      mockCfnClient
+        .on(DescribeStacksCommand)
+        .resolvesOnce({
+          Stacks: [
+            {
+              StackName: 'TestStack',
+              StackId: 'test-stack-id',
+              StackStatus: StackStatus.ROLLBACK_COMPLETE,
+              CreationTime: new Date()
+            }
+          ]
+        })
+        .rejectsOnce(validationError)
+        .resolves({
+          Stacks: [
+            {
+              StackName: 'TestStack',
+              StackId: 'new-stack-id',
+              StackStatus: StackStatus.CREATE_COMPLETE,
+              CreationTime: new Date()
+            }
+          ]
+        })
+
+      mockCfnClient.on(DeleteStackCommand).resolves({})
+      mockCfnClient
+        .on(CreateChangeSetCommand)
+        .resolves({ Id: 'test-cs-id', StackId: 'new-stack-id' })
+      mockCfnClient.on(DescribeChangeSetCommand).resolves({
+        Status: ChangeSetStatus.CREATE_COMPLETE,
+        Changes: [{ Type: 'Resource' }]
+      })
+      mockCfnClient.on(ExecuteChangeSetCommand).resolves({})
+
+      const result = await deployStack(
+        cfn,
+        { StackName: 'TestStack', TemplateBody: '{}', Capabilities: [] },
+        'test-cs',
+        false,
+        false,
+        false,
+        60
+      )
+
+      expect(result.stackId).toBe('new-stack-id')
+    })
+
+    it('creates the stack when DescribeStacks reports it does not exist without a service exception', async () => {
+      mockCfnClient
+        .on(DescribeStacksCommand)
+        .rejectsOnce(new Error('Stack with id TestStack does not exist'))
+        .resolves({
+          Stacks: [
+            {
+              StackName: 'TestStack',
+              StackId: 'new-stack-id',
+              StackStatus: StackStatus.CREATE_COMPLETE,
+              CreationTime: new Date()
+            }
+          ]
+        })
+      mockCfnClient
+        .on(CreateChangeSetCommand)
+        .resolves({ Id: 'test-cs-id', StackId: 'new-stack-id' })
+      mockCfnClient.on(DescribeChangeSetCommand).resolves({
+        Status: ChangeSetStatus.CREATE_COMPLETE,
+        Changes: [{ Type: 'Resource' }]
+      })
+      mockCfnClient.on(ExecuteChangeSetCommand).resolves({})
+
+      const result = await deployStack(
+        cfn,
+        { StackName: 'TestStack', TemplateBody: '{}', Capabilities: [] },
+        'test-cs',
+        false,
+        false,
+        false,
+        60
+      )
+
+      expect(
+        mockCfnClient.commandCalls(CreateChangeSetCommand)[0].args[0].input
+          .ChangeSetType
+      ).toBe('CREATE')
       expect(result.stackId).toBe('new-stack-id')
     })
 
