@@ -19,7 +19,7 @@ inputs:
     required: false
     default: false
   capabilities:
-    description: "The comma-delimited list of stack template capabilities to acknowledge. Defaults to 'CAPABILITY_IAM'"
+    description: "The comma-delimited list of stack template capabilities to acknowledge. Defaults to 'CAPABILITY_IAM'. Set to 'none' to acknowledge no capabilities"
     required: false
     default: "CAPABILITY_IAM"
   parameter-overrides:
@@ -78,6 +78,9 @@ inputs:
     required: false
   deployment-mode:
     description: "The deployment mode for the change set. Use 'REVERT_DRIFT' to create a change set that reverts drift. Defaults to standard deployment."
+    required: false
+  deployment-config:
+    description: "Deployment configuration passed to CloudFormation as the DeploymentConfig structure, as a YAML or JSON object. Supports 'Mode' (STANDARD or EXPRESS) and 'DisableRollback' (true or false). EXPRESS completes the operation when resource configuration is applied, without waiting for resources to become ready to serve traffic, and disables rollback by default, so DisableRollback must be set explicitly with EXPRESS. If DisableRollback is false, the disable-rollback input must not be true. Leave empty to not send a value."
     required: false
 outputs:
   stack-id:

@@ -1,4 +1,9 @@
 import { z } from 'zod'
+import * as yaml from 'js-yaml'
+import {
+  DeploymentConfig,
+  DeploymentConfigMode
+} from '@aws-sdk/client-cloudformation'
 import {
   parseARNs,
   parseNumber,
@@ -10,6 +15,48 @@ import {
 // Helper transformers
 const emptyToUndefined = (val?: string) =>
   val && val.trim().length > 0 ? val : undefined
+
+// One line per supported DeploymentConfig key. `satisfies` makes the compiler
+// reject keys that are not on the SDK's DeploymentConfig type.
+const deploymentConfigSchema = z.strictObject({
+  Mode: z.enum(Object.values(DeploymentConfigMode)).optional(),
+  DisableRollback: z.boolean().optional()
+}) satisfies z.ZodType<DeploymentConfig>
+
+// Accepts YAML or JSON (JSON is valid YAML). Empty input means not set.
+function parseDeploymentConfig(val?: string): DeploymentConfig | undefined {
+  if (!val || val.trim().length === 0) return undefined
+
+  let parsed: unknown
+  try {
+    parsed = yaml.load(val)
+  } catch (err) {
+    throw new Error(
+      `Invalid deployment-config: not valid YAML or JSON (${(err as Error).message})`
+    )
+  }
+  if (parsed === undefined || parsed === null) return undefined
+
+  const result = deploymentConfigSchema.safeParse(parsed)
+  if (!result.success) {
+    const details = result.error.issues
+      .map(issue => {
+        if (issue.code === 'unrecognized_keys') {
+          return `unknown key(s) ${issue.keys.map(k => `'${k}'`).join(', ')}`
+        }
+        return `${issue.path.join('.') || 'value'}: ${issue.message}`
+      })
+      .join('; ')
+    throw new Error(`Invalid deployment-config: ${details}`)
+  }
+  const config = result.data
+  if (config.Mode === 'EXPRESS' && config.DisableRollback === undefined) {
+    throw new Error(
+      'Invalid deployment-config: Mode EXPRESS disables rollback by default; set DisableRollback to true or false explicitly'
+    )
+  }
+  return Object.keys(config).length > 0 ? config : undefined
+}
 
 const baseSchema = z.object({
   mode: z
@@ -30,9 +77,13 @@ const createSchema = baseSchema
     capabilities: z
       .string()
       .optional()
-      .transform(val =>
-        val ? val.split(',').map(cap => cap.trim()) : ['CAPABILITY_IAM']
-      ),
+      .transform(val => {
+        if (!val) return ['CAPABILITY_IAM']
+        // 'none' acknowledges no capabilities. Undefined omits the parameter,
+        // because CloudFormation rejects an empty Capabilities list.
+        if (val.trim().toLowerCase() === 'none') return undefined
+        return val.split(',').map(cap => cap.trim())
+      }),
     'parameter-overrides': z.string().optional().transform(parseParameters),
     'fail-on-empty-changeset': z
       .union([z.string(), z.boolean()])
@@ -73,6 +124,7 @@ const createSchema = baseSchema
           `Invalid deployment-mode: ${val}. Only 'REVERT_DRIFT' is supported.`
         )
       }),
+    'deployment-config': z.string().optional().transform(parseDeploymentConfig),
     's3-bucket': z.string().optional().transform(emptyToUndefined),
     's3-prefix': z.string().optional().transform(emptyToUndefined),
     'execute-change-set-id': z
@@ -105,6 +157,7 @@ const executeSchema = baseSchema.extend({
   template: z.string().optional().transform(emptyToUndefined),
   'parameter-overrides': z.string().optional().transform(emptyToUndefined),
   'deployment-mode': z.string().optional().transform(emptyToUndefined),
+  'deployment-config': z.string().optional().transform(emptyToUndefined),
   capabilities: z.string().optional().transform(emptyToUndefined),
   'fail-on-empty-changeset': z.string().optional().transform(emptyToUndefined),
   'no-execute-changeset': z.string().optional().transform(emptyToUndefined),
@@ -134,7 +187,18 @@ export function validateAndParseInputs(
 
   if (mode === 'execute-only') {
     return executeSchema.parse(inputs)
-  } else {
-    return createSchema.parse(inputs)
   }
+
+  const parsed = createSchema.parse(inputs)
+  // disable-rollback defaults to false in action.yml, so 'unset' and 'false'
+  // look the same. It counts as set only when true.
+  if (
+    parsed['deployment-config']?.DisableRollback === false &&
+    parsed['disable-rollback'] === true
+  ) {
+    throw new Error(
+      'Conflicting rollback settings: disable-rollback is true but deployment-config DisableRollback is false; remove one or make them match'
+    )
+  }
+  return parsed
 }
