@@ -10,6 +10,7 @@ import {
   ExecuteChangeSetCommand,
   DescribeStacksCommand,
   DescribeEventsCommand,
+  SetStackPolicyCommand,
   CloudFormationServiceException
 } from '@aws-sdk/client-cloudformation'
 import { CreateChangeSetInput, CreateStackInputWithName } from './main'
@@ -608,6 +609,21 @@ export async function deployStack(
     maxWaitTime,
     onChangeSetReady,
     params.DisableRollback
+  )
+}
+
+export async function setStackPolicy(
+  cfn: CloudFormationClient,
+  stackName: string,
+  policy: { body?: string; url?: string }
+): Promise<void> {
+  core.debug(`Setting stack policy on ${stackName}`)
+  await cfn.send(
+    new SetStackPolicyCommand({
+      StackName: stackName,
+      StackPolicyBody: policy.body,
+      StackPolicyURL: policy.url
+    })
   )
 }
 

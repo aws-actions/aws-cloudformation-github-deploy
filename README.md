@@ -211,6 +211,18 @@ This workflow will:
 
 A few inputs are highlighted below. See [action.yml](action.yml) for the full documentation for this action's inputs and outputs.
 
+#### stack-policy (OPTIONAL)
+
+Applies a [stack policy](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/protect-stack-resources.html) to the stack with `SetStackPolicy` after the change set is executed. The value can be a path to a JSON file, an S3 URL, or the policy JSON itself. For a new stack, the policy is set after the stack is created, so it protects later updates. It is not applied in `create-only` or `execute-only` mode, or when `no-execute-changeset` is true.
+
+```yaml
+- uses: aws-actions/aws-cloudformation-github-deploy@v2
+  with:
+    name: MyStack
+    template: myStack.yaml
+    stack-policy: stack-policy.json
+```
+
 #### use-previous-template (OPTIONAL)
 
 Set `use-previous-template: true` to update an existing stack with its current template, for example to change only parameters or tags. Omit `template` in this case. The action fails if `template` is also set, or if the stack does not exist yet.
@@ -280,7 +292,8 @@ This action requires the following minimum set of permissions:
         "cloudformation:DeleteChangeSet",
         "cloudformation:DeleteStack",
         "cloudformation:ExecuteChangeSet",
-        "cloudformation:DescribeEvents"
+        "cloudformation:DescribeEvents",
+        "cloudformation:SetStackPolicy"
       ],
       "Resource": "*"
     }
@@ -301,6 +314,7 @@ The action makes the following AWS CloudFormation API calls depending on the ope
 **Create & Execute Mode (default):**
 
 - `ExecuteChangeSet` - Execute the created change set
+- `SetStackPolicy` - Apply the stack policy (only when `stack-policy` is set)
 - `DescribeStacks` - Get final stack status and outputs after execution
 
 **Create Only Mode:**

@@ -11,7 +11,8 @@ import {
   DescribeChangeSetCommand,
   DeleteChangeSetCommand,
   ExecuteChangeSetCommand,
-  DescribeStacksCommand
+  DescribeStacksCommand,
+  SetStackPolicyCommand
 } from '@aws-sdk/client-cloudformation'
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
 import { mockClient } from 'aws-sdk-client-mock'
@@ -1430,6 +1431,82 @@ describe('Deploy CloudFormation Stack', () => {
         TemplateURL: undefined
       }
     )
+  })
+
+  describe('stack-policy', () => {
+    const policyJson =
+      '{"Statement":[{"Effect":"Allow","Action":"Update:*","Principal":"*","Resource":"*"}]}'
+
+    const setup = (overrides: Partial<Inputs>) => {
+      const inputs = createInputs(overrides)
+      jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
+        return inputs[name]
+      })
+      const original = jest.mocked(fs.readFileSync).getMockImplementation()!
+      jest
+        .spyOn(fs, 'readFileSync')
+        .mockImplementation((pathInput, encoding) => {
+          if (pathInput == path.join(__dirname, 'policy.json')) {
+            return policyJson
+          }
+          return original(pathInput, encoding)
+        })
+      mockCfnClient
+        .reset()
+        .on(DescribeStacksCommand)
+        .resolves({
+          Stacks: [
+            {
+              StackId: mockStackId,
+              StackName: 'MockStack',
+              CreationTime: new Date('2013-08-23T01:02:15.422Z'),
+              StackStatus: 'UPDATE_COMPLETE'
+            }
+          ]
+        })
+        .on(CreateChangeSetCommand)
+        .resolves({})
+        .on(ExecuteChangeSetCommand)
+        .resolves({})
+        .on(DescribeChangeSetCommand)
+        .resolves({ Status: ChangeSetStatus.CREATE_COMPLETE })
+        .on(SetStackPolicyCommand)
+        .resolves({})
+    }
+
+    it('sets the policy from a file after execution', async () => {
+      setup({ 'stack-policy': 'policy.json' })
+      await run()
+      expect(core.setFailed).toHaveBeenCalledTimes(0)
+      expect(mockCfnClient).toHaveReceivedCommandWith(SetStackPolicyCommand, {
+        StackName: 'MockStack',
+        StackPolicyBody: policyJson
+      })
+    })
+
+    it('sets the policy from inline JSON', async () => {
+      setup({ 'stack-policy': policyJson })
+      await run()
+      expect(mockCfnClient).toHaveReceivedCommandWith(SetStackPolicyCommand, {
+        StackName: 'MockStack',
+        StackPolicyBody: policyJson
+      })
+    })
+
+    it('sets the policy from a URL', async () => {
+      setup({ 'stack-policy': 'https://s3.amazonaws.com/b/policy.json' })
+      await run()
+      expect(mockCfnClient).toHaveReceivedCommandWith(SetStackPolicyCommand, {
+        StackName: 'MockStack',
+        StackPolicyURL: 'https://s3.amazonaws.com/b/policy.json'
+      })
+    })
+
+    it('does not set the policy when the change set is not executed', async () => {
+      setup({ 'stack-policy': 'policy.json', 'no-execute-changeset': '1' })
+      await run()
+      expect(mockCfnClient).not.toHaveReceivedCommand(SetStackPolicyCommand)
+    })
   })
 
   it('sends no capabilities when capabilities is none', async () => {

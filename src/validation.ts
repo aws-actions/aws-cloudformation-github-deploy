@@ -125,6 +125,7 @@ const createSchema = baseSchema
         )
       }),
     'deployment-config': z.string().optional().transform(parseDeploymentConfig),
+    'stack-policy': z.string().optional().transform(emptyToUndefined),
     's3-bucket': z.string().optional().transform(emptyToUndefined),
     's3-prefix': z.string().optional().transform(emptyToUndefined),
     'execute-change-set-id': z

@@ -77798,6 +77798,7 @@ exports.getChangeSetInfo = getChangeSetInfo;
 exports.cleanupChangeSet = cleanupChangeSet;
 exports.updateStack = updateStack;
 exports.deployStack = deployStack;
+exports.setStackPolicy = setStackPolicy;
 exports.getStackOutputs = getStackOutputs;
 const core = __importStar(__nccwpck_require__(7484));
 const client_cloudformation_1 = __nccwpck_require__(3805);
@@ -78135,6 +78136,16 @@ function deployStack(cfn_1, params_1, changeSetName_1, failOnEmptyChangeSet_1, n
         core.debug(`Updating CloudFormation Stack via Change Set`);
         const updateParams = buildUpdateChangeSetParams(params, changeSetName);
         return yield updateStack(cfn, stack, updateParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady, params.DisableRollback);
+    });
+}
+function setStackPolicy(cfn, stackName, policy) {
+    return __awaiter(this, void 0, void 0, function* () {
+        core.debug(`Setting stack policy on ${stackName}`);
+        yield cfn.send(new client_cloudformation_1.SetStackPolicyCommand({
+            StackName: stackName,
+            StackPolicyBody: policy.body,
+            StackPolicyURL: policy.url
+        }));
     });
 }
 function getStackOutputs(cfn, stackId) {
@@ -79359,6 +79370,7 @@ function run() {
                 mode: core.getInput('mode', { required: false }),
                 name: core.getInput('name', { required: true }),
                 template: core.getInput('template', { required: false }),
+                'stack-policy': core.getInput('stack-policy', { required: false }),
                 'use-previous-template': core.getInput('use-previous-template', {
                     required: false
                 }),
@@ -79544,6 +79556,26 @@ function run() {
                     }
                 });
                 core.setOutput('stack-id', result.stackId || params.StackName);
+                // CreateChangeSet has no stack policy field, so apply it once the stack
+                // operation has run.
+                const executed = !inputs['no-execute-changeset'] && inputs.mode !== 'create-only';
+                if (inputs['stack-policy'] && executed) {
+                    const policy = inputs['stack-policy'];
+                    if ((0, utils_1.isUrl)(policy)) {
+                        yield (0, deploy_1.setStackPolicy)(cfn, params.StackName, { url: policy });
+                    }
+                    else if (policy.trimStart().startsWith('{')) {
+                        yield (0, deploy_1.setStackPolicy)(cfn, params.StackName, { body: policy });
+                    }
+                    else {
+                        const policyPath = path.isAbsolute(policy)
+                            ? policy
+                            : path.join(GITHUB_WORKSPACE, policy);
+                        yield (0, deploy_1.setStackPolicy)(cfn, params.StackName, {
+                            body: fs.readFileSync(policyPath, 'utf8')
+                        });
+                    }
+                }
                 // Set change set outputs when not executing
                 if (result.changeSetInfo) {
                     core.setOutput('change-set-id', result.changeSetInfo.changeSetId || '');
@@ -79997,6 +80029,7 @@ const createSchema = baseSchema
         throw new Error(`Invalid deployment-mode: ${val}. Only 'REVERT_DRIFT' is supported.`);
     }),
     'deployment-config': zod_1.z.string().optional().transform(parseDeploymentConfig),
+    'stack-policy': zod_1.z.string().optional().transform(emptyToUndefined),
     's3-bucket': zod_1.z.string().optional().transform(emptyToUndefined),
     's3-prefix': zod_1.z.string().optional().transform(emptyToUndefined),
     'execute-change-set-id': zod_1.z

@@ -17,6 +17,7 @@ import {
 import {
   deployStack,
   getStackOutputs,
+  setStackPolicy,
   executeExistingChangeSet
 } from './deploy'
 import { isUrl, configureProxy, parseBoolean } from './utils'
@@ -56,6 +57,7 @@ export async function run(): Promise<void> {
       mode: core.getInput('mode', { required: false }),
       name: core.getInput('name', { required: true }),
       template: core.getInput('template', { required: false }),
+      'stack-policy': core.getInput('stack-policy', { required: false }),
       'use-previous-template': core.getInput('use-previous-template', {
         required: false
       }),
@@ -296,6 +298,26 @@ export async function run(): Promise<void> {
       )
 
       core.setOutput('stack-id', result.stackId || params.StackName)
+
+      // CreateChangeSet has no stack policy field, so apply it once the stack
+      // operation has run.
+      const executed =
+        !inputs['no-execute-changeset'] && inputs.mode !== 'create-only'
+      if (inputs['stack-policy'] && executed) {
+        const policy = inputs['stack-policy']
+        if (isUrl(policy)) {
+          await setStackPolicy(cfn, params.StackName, { url: policy })
+        } else if (policy.trimStart().startsWith('{')) {
+          await setStackPolicy(cfn, params.StackName, { body: policy })
+        } else {
+          const policyPath = path.isAbsolute(policy)
+            ? policy
+            : path.join(GITHUB_WORKSPACE, policy)
+          await setStackPolicy(cfn, params.StackName, {
+            body: fs.readFileSync(policyPath, 'utf8')
+          })
+        }
+      }
 
       // Set change set outputs when not executing
       if (result.changeSetInfo) {
