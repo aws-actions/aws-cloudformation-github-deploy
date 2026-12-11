@@ -724,6 +724,46 @@ describe('Deploy error scenarios', () => {
       expect(result.stackId).toBe('new-stack-id')
     })
 
+    it('creates the stack when DescribeStacks reports it does not exist without a service exception', async () => {
+      mockCfnClient
+        .on(DescribeStacksCommand)
+        .rejectsOnce(new Error('Stack with id TestStack does not exist'))
+        .resolves({
+          Stacks: [
+            {
+              StackName: 'TestStack',
+              StackId: 'new-stack-id',
+              StackStatus: StackStatus.CREATE_COMPLETE,
+              CreationTime: new Date()
+            }
+          ]
+        })
+      mockCfnClient
+        .on(CreateChangeSetCommand)
+        .resolves({ Id: 'test-cs-id', StackId: 'new-stack-id' })
+      mockCfnClient.on(DescribeChangeSetCommand).resolves({
+        Status: ChangeSetStatus.CREATE_COMPLETE,
+        Changes: [{ Type: 'Resource' }]
+      })
+      mockCfnClient.on(ExecuteChangeSetCommand).resolves({})
+
+      const result = await deployStack(
+        cfn,
+        { StackName: 'TestStack', TemplateBody: '{}', Capabilities: [] },
+        'test-cs',
+        false,
+        false,
+        false,
+        60
+      )
+
+      expect(
+        mockCfnClient.commandCalls(CreateChangeSetCommand)[0].args[0].input
+          .ChangeSetType
+      ).toBe('CREATE')
+      expect(result.stackId).toBe('new-stack-id')
+    })
+
     it('handles delete completing via ValidationError', async () => {
       const validationError = new CloudFormationServiceException({
         name: 'ValidationError',

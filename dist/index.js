@@ -77676,6 +77676,20 @@ exports.deployStack = deployStack;
 exports.getStackOutputs = getStackOutputs;
 const core = __importStar(__nccwpck_require__(7484));
 const client_cloudformation_1 = __nccwpck_require__(3805);
+// DescribeStacks reports a missing stack as a ValidationError whose message says
+// the stack does not exist. Match on the message too, because the HTTP status
+// and error class are not always populated (proxies, SDK/runtime differences).
+function isStackNotFoundError(e) {
+    var _a;
+    if (!(e instanceof Error))
+        return false;
+    if (e instanceof client_cloudformation_1.CloudFormationServiceException &&
+        ((_a = e.$metadata) === null || _a === void 0 ? void 0 : _a.httpStatusCode) === 400 &&
+        e.name === 'ValidationError') {
+        return true;
+    }
+    return /Stack .*does not exist/.test(e.message);
+}
 function waitUntilStackOperationComplete(params, input) {
     return __awaiter(this, void 0, void 0, function* () {
         var _a;
@@ -77747,9 +77761,7 @@ function waitUntilStackDeleteComplete(params, input) {
                 yield new Promise(resolve => setTimeout(resolve, minDelay * 1000));
             }
             catch (error) {
-                if (error instanceof client_cloudformation_1.CloudFormationServiceException &&
-                    error.$metadata.httpStatusCode === 400 &&
-                    error.name === 'ValidationError') {
+                if (isStackNotFoundError(error)) {
                     return;
                 }
                 throw error;
@@ -77966,9 +77978,7 @@ function getStack(cfn, stackNameOrId) {
             throw new Error(`Stack ${stackNameOrId} not found, but CloudFormation did not throw an exception. This is an unexpected situation, has the SDK changed unexpectedly?`);
         }
         catch (e) {
-            if (e instanceof client_cloudformation_1.CloudFormationServiceException &&
-                e.$metadata.httpStatusCode === 400 &&
-                e.name === 'ValidationError') {
+            if (isStackNotFoundError(e)) {
                 return undefined;
             }
             throw e;
