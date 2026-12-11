@@ -12,8 +12,12 @@ inputs:
     description: "The name of the CloudFormation stack"
     required: true
   template:
-    description: "The path or URL to the CloudFormation template"
+    description: "The path or URL to the CloudFormation template. Required unless 'use-previous-template' is true"
     required: false
+  use-previous-template:
+    description: "Reuse the template of the existing stack instead of providing one (default: false). Only valid when updating an existing stack, and cannot be combined with 'template'. Use it to change parameters or tags only"
+    required: false
+    default: false
   capabilities:
     description: "The comma-delimited list of stack template capabilities to acknowledge. Defaults to 'CAPABILITY_IAM'. Set to 'none' to acknowledge no capabilities"
     required: false

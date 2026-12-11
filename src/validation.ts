@@ -66,67 +66,88 @@ const baseSchema = z.object({
   'http-proxy': z.string().optional().transform(emptyToUndefined)
 })
 
-const createSchema = baseSchema.extend({
-  mode: z.enum(['create-and-execute', 'create-only']),
-  template: z.string().min(1, 'Template is required for create modes'),
-  capabilities: z
-    .string()
-    .optional()
-    .transform(val => {
-      if (!val) return ['CAPABILITY_IAM']
-      // 'none' acknowledges no capabilities. Undefined omits the parameter,
-      // because CloudFormation rejects an empty Capabilities list.
-      if (val.trim().toLowerCase() === 'none') return undefined
-      return val.split(',').map(cap => cap.trim())
-    }),
-  'parameter-overrides': z.string().optional().transform(parseParameters),
-  'fail-on-empty-changeset': z
-    .union([z.string(), z.boolean()])
-    .optional()
-    .transform(parseBoolean),
-  'no-execute-changeset': z
-    .union([z.string(), z.boolean()])
-    .optional()
-    .transform(parseBoolean),
-  'no-delete-failed-changeset': z
-    .union([z.string(), z.boolean()])
-    .optional()
-    .transform(parseBoolean),
-  'disable-rollback': z
-    .union([z.string(), z.boolean()])
-    .optional()
-    .transform(parseBoolean),
-  'timeout-in-minutes': z.string().optional().transform(parseNumber),
-  'notification-arns': z.string().optional().transform(parseARNs),
-  'role-arn': z.string().optional().transform(emptyToUndefined),
-  tags: z.string().optional().transform(parseTags),
-  'termination-protection': z
-    .union([z.string(), z.boolean()])
-    .optional()
-    .transform(parseBoolean),
-  'change-set-name': z.string().optional().transform(emptyToUndefined),
-  'include-nested-stacks-change-set': z
-    .string()
-    .optional()
-    .transform(parseBoolean),
-  'deployment-mode': z
-    .string()
-    .optional()
-    .transform(val => {
-      if (!val) return undefined
-      if (val === 'REVERT_DRIFT') return val
-      throw new Error(
-        `Invalid deployment-mode: ${val}. Only 'REVERT_DRIFT' is supported.`
-      )
-    }),
-  'deployment-config': z.string().optional().transform(parseDeploymentConfig),
-  's3-bucket': z.string().optional().transform(emptyToUndefined),
-  's3-prefix': z.string().optional().transform(emptyToUndefined),
-  'execute-change-set-id': z
-    .string()
-    .optional()
-    .transform(val => val || undefined)
-})
+const createSchema = baseSchema
+  .extend({
+    mode: z.enum(['create-and-execute', 'create-only']),
+    template: z.string().optional().transform(emptyToUndefined),
+    'use-previous-template': z
+      .union([z.string(), z.boolean()])
+      .optional()
+      .transform(parseBoolean),
+    capabilities: z
+      .string()
+      .optional()
+      .transform(val => {
+        if (!val) return ['CAPABILITY_IAM']
+        // 'none' acknowledges no capabilities. Undefined omits the parameter,
+        // because CloudFormation rejects an empty Capabilities list.
+        if (val.trim().toLowerCase() === 'none') return undefined
+        return val.split(',').map(cap => cap.trim())
+      }),
+    'parameter-overrides': z.string().optional().transform(parseParameters),
+    'fail-on-empty-changeset': z
+      .union([z.string(), z.boolean()])
+      .optional()
+      .transform(parseBoolean),
+    'no-execute-changeset': z
+      .union([z.string(), z.boolean()])
+      .optional()
+      .transform(parseBoolean),
+    'no-delete-failed-changeset': z
+      .union([z.string(), z.boolean()])
+      .optional()
+      .transform(parseBoolean),
+    'disable-rollback': z
+      .union([z.string(), z.boolean()])
+      .optional()
+      .transform(parseBoolean),
+    'timeout-in-minutes': z.string().optional().transform(parseNumber),
+    'notification-arns': z.string().optional().transform(parseARNs),
+    'role-arn': z.string().optional().transform(emptyToUndefined),
+    tags: z.string().optional().transform(parseTags),
+    'termination-protection': z
+      .union([z.string(), z.boolean()])
+      .optional()
+      .transform(parseBoolean),
+    'change-set-name': z.string().optional().transform(emptyToUndefined),
+    'include-nested-stacks-change-set': z
+      .string()
+      .optional()
+      .transform(parseBoolean),
+    'deployment-mode': z
+      .string()
+      .optional()
+      .transform(val => {
+        if (!val) return undefined
+        if (val === 'REVERT_DRIFT') return val
+        throw new Error(
+          `Invalid deployment-mode: ${val}. Only 'REVERT_DRIFT' is supported.`
+        )
+      }),
+    'deployment-config': z.string().optional().transform(parseDeploymentConfig),
+    's3-bucket': z.string().optional().transform(emptyToUndefined),
+    's3-prefix': z.string().optional().transform(emptyToUndefined),
+    'execute-change-set-id': z
+      .string()
+      .optional()
+      .transform(val => val || undefined)
+  })
+  .superRefine((val, ctx) => {
+    if (val['use-previous-template'] && val.template) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['use-previous-template'],
+        message:
+          "'use-previous-template' cannot be used together with 'template'"
+      })
+    } else if (!val['use-previous-template'] && !val.template) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['template'],
+        message: 'Template is required for create modes'
+      })
+    }
+  })
 
 const executeSchema = baseSchema.extend({
   mode: z.literal('execute-only'),

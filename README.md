@@ -211,6 +211,18 @@ This workflow will:
 
 A few inputs are highlighted below. See [action.yml](action.yml) for the full documentation for this action's inputs and outputs.
 
+#### use-previous-template (OPTIONAL)
+
+Set `use-previous-template: true` to update an existing stack with its current template, for example to change only parameters or tags. Omit `template` in this case. The action fails if `template` is also set, or if the stack does not exist yet.
+
+```yaml
+- uses: aws-actions/aws-cloudformation-github-deploy@v2
+  with:
+    name: MyStack
+    use-previous-template: true
+    parameter-overrides: 'ImageTag=v2'
+```
+
 #### parameter-overrides (OPTIONAL)
 
 To override parameter values in the template you can provide a string or a file that is either local or an URL.

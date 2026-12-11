@@ -78113,7 +78113,7 @@ function deploymentConfig(params) {
         : {};
 }
 function buildUpdateChangeSetParams(params, changeSetName) {
-    return Object.assign({ ChangeSetName: changeSetName, StackName: params.StackName, TemplateBody: params.TemplateBody, TemplateURL: params.TemplateURL, Parameters: params.Parameters, Capabilities: params.Capabilities, ResourceTypes: params.ResourceTypes, RoleARN: params.RoleARN, RollbackConfiguration: params.RollbackConfiguration, NotificationARNs: params.NotificationARNs, Tags: params.Tags, ChangeSetType: 'UPDATE', IncludeNestedStacks: params.IncludeNestedStacksChangeSet, DeploymentMode: params.DeploymentMode }, deploymentConfig(params));
+    return Object.assign({ ChangeSetName: changeSetName, StackName: params.StackName, TemplateBody: params.TemplateBody, TemplateURL: params.TemplateURL, Parameters: params.Parameters, Capabilities: params.Capabilities, ResourceTypes: params.ResourceTypes, RoleARN: params.RoleARN, RollbackConfiguration: params.RollbackConfiguration, NotificationARNs: params.NotificationARNs, Tags: params.Tags, ChangeSetType: 'UPDATE', IncludeNestedStacks: params.IncludeNestedStacksChangeSet, DeploymentMode: params.DeploymentMode, UsePreviousTemplate: params.UsePreviousTemplate }, deploymentConfig(params));
 }
 function deployStack(cfn_1, params_1, changeSetName_1, failOnEmptyChangeSet_1, noExecuteChangeSet_1, noDeleteFailedChangeSet_1) {
     return __awaiter(this, arguments, void 0, function* (cfn, params, changeSetName, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime = 21000, onChangeSetReady) {
@@ -78123,6 +78123,9 @@ function deployStack(cfn_1, params_1, changeSetName_1, failOnEmptyChangeSet_1, n
             yield cfn.send(new client_cloudformation_1.DeleteStackCommand(Object.assign({ StackName: params.StackName }, deploymentConfig(params))));
             yield waitUntilStackDeleteComplete({ client: cfn, maxWaitTime, minDelay: 5 }, { StackName: params.StackName });
             stack = undefined;
+        }
+        if (!stack && params.UsePreviousTemplate) {
+            throw new Error(`Cannot use 'use-previous-template': stack ${params.StackName} does not exist`);
         }
         if (!stack) {
             core.debug(`Creating CloudFormation Stack via Change Set`);
@@ -79356,6 +79359,9 @@ function run() {
                 mode: core.getInput('mode', { required: false }),
                 name: core.getInput('name', { required: true }),
                 template: core.getInput('template', { required: false }),
+                'use-previous-template': core.getInput('use-previous-template', {
+                    required: false
+                }),
                 capabilities: core.getInput('capabilities', { required: false }),
                 'parameter-overrides': core.getInput('parameter-overrides', {
                     required: false
@@ -79455,7 +79461,10 @@ function run() {
             // Setup CloudFormation Stack
             let templateBody;
             let templateUrl;
-            if ((0, utils_1.isUrl)(inputs.template)) {
+            if (inputs['use-previous-template']) {
+                core.debug('Using the template of the existing stack');
+            }
+            else if ((0, utils_1.isUrl)(inputs.template)) {
                 core.debug('Using CloudFormation Stack from Amazon S3 Bucket');
                 templateUrl = inputs.template;
             }
@@ -79498,6 +79507,7 @@ function run() {
                 EnableTerminationProtection: inputs['termination-protection'],
                 IncludeNestedStacksChangeSet: inputs['include-nested-stacks-change-set'],
                 DeploymentMode: inputs['deployment-mode'],
+                UsePreviousTemplate: inputs['use-previous-template'] || undefined,
                 DeploymentConfig: inputs['deployment-config'],
                 Parameters: inputs['parameter-overrides']
             };
@@ -79926,9 +79936,14 @@ const baseSchema = zod_1.z.object({
     name: zod_1.z.string().min(1, 'Stack name is required'),
     'http-proxy': zod_1.z.string().optional().transform(emptyToUndefined)
 });
-const createSchema = baseSchema.extend({
+const createSchema = baseSchema
+    .extend({
     mode: zod_1.z.enum(['create-and-execute', 'create-only']),
-    template: zod_1.z.string().min(1, 'Template is required for create modes'),
+    template: zod_1.z.string().optional().transform(emptyToUndefined),
+    'use-previous-template': zod_1.z
+        .union([zod_1.z.string(), zod_1.z.boolean()])
+        .optional()
+        .transform(utils_1.parseBoolean),
     capabilities: zod_1.z
         .string()
         .optional()
@@ -79988,6 +80003,22 @@ const createSchema = baseSchema.extend({
         .string()
         .optional()
         .transform(val => val || undefined)
+})
+    .superRefine((val, ctx) => {
+    if (val['use-previous-template'] && val.template) {
+        ctx.addIssue({
+            code: zod_1.z.ZodIssueCode.custom,
+            path: ['use-previous-template'],
+            message: "'use-previous-template' cannot be used together with 'template'"
+        });
+    }
+    else if (!val['use-previous-template'] && !val.template) {
+        ctx.addIssue({
+            code: zod_1.z.ZodIssueCode.custom,
+            path: ['template'],
+            message: 'Template is required for create modes'
+        });
+    }
 });
 const executeSchema = baseSchema.extend({
     mode: zod_1.z.literal('execute-only'),
