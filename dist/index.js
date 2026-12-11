@@ -77884,12 +77884,9 @@ function waitUntilStackDeleteComplete(params, input) {
     });
 }
 function executeExistingChangeSet(cfn_1, stackName_1, changeSetId_1) {
-    return __awaiter(this, arguments, void 0, function* (cfn, stackName, changeSetId, maxWaitTime = 21000) {
+    return __awaiter(this, arguments, void 0, function* (cfn, stackName, changeSetId, maxWaitTime = 21000, disableRollback = false) {
         core.debug(`Executing existing change set: ${changeSetId}`);
-        yield cfn.send(new client_cloudformation_1.ExecuteChangeSetCommand({
-            ChangeSetName: changeSetId,
-            StackName: stackName
-        }));
+        yield cfn.send(new client_cloudformation_1.ExecuteChangeSetCommand(Object.assign({ ChangeSetName: changeSetId, StackName: stackName }, (disableRollback ? { DisableRollback: true } : {}))));
         core.debug('Waiting for CloudFormation stack operation to complete');
         try {
             yield waitUntilStackOperationComplete({ client: cfn, maxWaitTime, minDelay: 10 }, { StackName: stackName });
@@ -78005,7 +78002,7 @@ function cleanupChangeSet(cfn, stack, params, failOnEmptyChangeSet, noDeleteFail
     });
 }
 function updateStack(cfn_1, stack_1, params_1, failOnEmptyChangeSet_1, noExecuteChangeSet_1, noDeleteFailedChangeSet_1) {
-    return __awaiter(this, arguments, void 0, function* (cfn, stack, params, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime = 21000, onChangeSetReady) {
+    return __awaiter(this, arguments, void 0, function* (cfn, stack, params, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime = 21000, onChangeSetReady, disableRollback = false) {
         var _a, _b, _c, _d;
         core.debug('Creating CloudFormation Change Set');
         const createResponse = yield cfn.send(new client_cloudformation_1.CreateChangeSetCommand(params));
@@ -78034,10 +78031,7 @@ function updateStack(cfn_1, stack_1, params_1, failOnEmptyChangeSet_1, noExecute
             onChangeSetReady();
         }
         core.debug('Executing CloudFormation change set');
-        yield cfn.send(new client_cloudformation_1.ExecuteChangeSetCommand({
-            ChangeSetName: params.ChangeSetName,
-            StackName: params.StackName
-        }));
+        yield cfn.send(new client_cloudformation_1.ExecuteChangeSetCommand(Object.assign({ ChangeSetName: params.ChangeSetName, StackName: params.StackName }, (disableRollback ? { DisableRollback: true } : {}))));
         core.debug('Updating CloudFormation stack');
         try {
             yield waitUntilStackOperationComplete({
@@ -78123,11 +78117,11 @@ function deployStack(cfn_1, params_1, changeSetName_1, failOnEmptyChangeSet_1, n
         if (!stack) {
             core.debug(`Creating CloudFormation Stack via Change Set`);
             const createParams = buildCreateChangeSetParams(params, changeSetName);
-            return yield updateStack(cfn, { StackId: undefined }, createParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady);
+            return yield updateStack(cfn, { StackId: undefined }, createParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady, params.DisableRollback);
         }
         core.debug(`Updating CloudFormation Stack via Change Set`);
         const updateParams = buildUpdateChangeSetParams(params, changeSetName);
-        return yield updateStack(cfn, stack, updateParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady);
+        return yield updateStack(cfn, stack, updateParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady, params.DisableRollback);
     });
 }
 function getStackOutputs(cfn, stackId) {
@@ -79426,7 +79420,7 @@ function run() {
                     core.warning(`Failed to start event streaming: ${error instanceof Error ? error.message : String(error)}`);
                 }
                 try {
-                    const stackId = yield (0, deploy_1.executeExistingChangeSet)(cfn, inputs.name, inputs['execute-change-set-id'], maxWaitTime);
+                    const stackId = yield (0, deploy_1.executeExistingChangeSet)(cfn, inputs.name, inputs['execute-change-set-id'], maxWaitTime, (0, utils_1.parseBoolean)(inputs['disable-rollback']));
                     core.setOutput('stack-id', stackId || 'UNKNOWN');
                     if (stackId) {
                         const outputs = yield (0, deploy_1.getStackOutputs)(cfn, stackId);

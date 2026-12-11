@@ -19,7 +19,7 @@ import {
   getStackOutputs,
   executeExistingChangeSet
 } from './deploy'
-import { isUrl, configureProxy } from './utils'
+import { isUrl, configureProxy, parseBoolean } from './utils'
 import { validateAndParseInputs } from './validation'
 import { NodeHttpHandler } from '@smithy/node-http-handler'
 import { EventMonitorImpl, EventMonitorConfig } from './event-streaming'
@@ -161,7 +161,8 @@ export async function run(): Promise<void> {
           cfn,
           inputs.name,
           inputs['execute-change-set-id']!,
-          maxWaitTime
+          maxWaitTime,
+          parseBoolean(inputs['disable-rollback'])
         )
         core.setOutput('stack-id', stackId || 'UNKNOWN')
 

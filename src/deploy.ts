@@ -137,14 +137,16 @@ export async function executeExistingChangeSet(
   cfn: CloudFormationClient,
   stackName: string,
   changeSetId: string,
-  maxWaitTime = 21000
+  maxWaitTime = 21000,
+  disableRollback = false
 ): Promise<string | undefined> {
   core.debug(`Executing existing change set: ${changeSetId}`)
 
   await cfn.send(
     new ExecuteChangeSetCommand({
       ChangeSetName: changeSetId,
-      StackName: stackName
+      StackName: stackName,
+      ...(disableRollback ? { DisableRollback: true } : {})
     })
   )
 
@@ -322,7 +324,8 @@ export async function updateStack(
   noExecuteChangeSet: boolean,
   noDeleteFailedChangeSet: boolean,
   maxWaitTime = 21000,
-  onChangeSetReady?: () => void
+  onChangeSetReady?: () => void,
+  disableRollback = false
 ): Promise<{ stackId?: string; changeSetInfo?: ChangeSetInfo }> {
   core.debug('Creating CloudFormation Change Set')
   const createResponse = await cfn.send(new CreateChangeSetCommand(params))
@@ -381,7 +384,9 @@ export async function updateStack(
   await cfn.send(
     new ExecuteChangeSetCommand({
       ChangeSetName: params.ChangeSetName,
-      StackName: params.StackName
+      StackName: params.StackName,
+      // Sent only when true, so the API default applies otherwise
+      ...(disableRollback ? { DisableRollback: true } : {})
     })
   )
 
@@ -571,7 +576,8 @@ export async function deployStack(
       noExecuteChangeSet,
       noDeleteFailedChangeSet,
       maxWaitTime,
-      onChangeSetReady
+      onChangeSetReady,
+      params.DisableRollback
     )
   }
 
@@ -586,7 +592,8 @@ export async function deployStack(
     noExecuteChangeSet,
     noDeleteFailedChangeSet,
     maxWaitTime,
-    onChangeSetReady
+    onChangeSetReady,
+    params.DisableRollback
   )
 }
 
