@@ -12,6 +12,7 @@ import {
   DeleteChangeSetCommand,
   ExecuteChangeSetCommand,
   DescribeStacksCommand,
+  DeleteStackCommand,
   SetStackPolicyCommand
 } from '@aws-sdk/client-cloudformation'
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
@@ -1431,6 +1432,31 @@ describe('Deploy CloudFormation Stack', () => {
         TemplateURL: undefined
       }
     )
+  })
+
+  it('delete mode deletes the stack without reading a template', async () => {
+    const inputs = createInputs({ mode: 'delete', template: '' })
+    jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
+      return inputs[name]
+    })
+    const stack = {
+      StackId: mockStackId,
+      StackName: 'MockStack',
+      CreationTime: new Date('2013-08-23T01:02:15.422Z')
+    }
+    mockCfnClient
+      .reset()
+      .on(DescribeStacksCommand)
+      .resolvesOnce({ Stacks: [{ ...stack, StackStatus: 'CREATE_COMPLETE' }] })
+      .resolves({ Stacks: [{ ...stack, StackStatus: 'DELETE_COMPLETE' }] })
+      .on(DeleteStackCommand)
+      .resolves({})
+
+    await run()
+
+    expect(core.setFailed).toHaveBeenCalledTimes(0)
+    expect(mockCfnClient).toHaveReceivedCommandTimes(DeleteStackCommand, 1)
+    expect(mockCfnClient).not.toHaveReceivedCommand(CreateChangeSetCommand)
   })
 
   describe('stack-policy', () => {

@@ -17,6 +17,7 @@ import {
 import {
   deployStack,
   getStackOutputs,
+  deleteStack,
   setStackPolicy,
   executeExistingChangeSet
 } from './deploy'
@@ -123,6 +124,17 @@ export async function run(): Promise<void> {
     }
 
     const cfn = new CloudFormationClient({ ...clientConfiguration })
+
+    // Delete mode
+    if (inputs.mode === 'delete') {
+      const timeoutMinutes = inputs['timeout-in-minutes']
+      await deleteStack(
+        cfn,
+        inputs.name,
+        typeof timeoutMinutes === 'number' ? timeoutMinutes * 60 : undefined
+      )
+      return
+    }
 
     // Execute existing change set mode
     if (inputs.mode === 'execute-only') {

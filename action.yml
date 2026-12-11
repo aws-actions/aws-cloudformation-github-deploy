@@ -5,7 +5,7 @@ branding:
   color: "orange"
 inputs:
   mode:
-    description: "Operation mode: 'create-and-execute' (default), 'create-only', or 'execute-only'"
+    description: "Operation mode: 'create-and-execute' (default), 'create-only', 'execute-only', or 'delete'. WARNING: 'delete' permanently deletes the stack named by 'name' and its resources. It does nothing if the stack does not exist, and fails if termination protection is enabled"
     required: false
     default: "create-and-execute"
   name:

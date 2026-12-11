@@ -20,7 +20,7 @@ The action can be passed a CloudFormation Stack `name` and a `template` file. Th
 
 ## Enhanced Change Set Support
 
-This action supports three modes of operation for better change set management:
+This action supports four modes of operation for better change set management:
 
 ### 1. Create & Execute (Default)
 
@@ -62,6 +62,20 @@ This action supports three modes of operation for better change set management:
     name: MyStack
     execute-change-set-id: ${{ steps.create-changeset.outputs.change-set-id }}
 ```
+
+### 4. Delete a Stack
+
+> **Warning:** `mode: delete` deletes the stack named by `name` and the resources it manages. It runs only when you set it explicitly.
+
+```yaml
+- name: Delete Stack
+  uses: aws-actions/aws-cloudformation-github-deploy@v2
+  with:
+    mode: 'delete'
+    name: MyStack
+```
+
+The action waits for the deletion to finish and fails if it does not. If the stack does not exist, nothing happens and the step succeeds. If termination protection is enabled on the stack, the action fails without deleting it. Only `name` and `timeout-in-minutes` are used in this mode; other inputs are ignored.
 
 ### Drift-Aware Change Sets
 
@@ -325,6 +339,11 @@ The action makes the following AWS CloudFormation API calls depending on the ope
 
 - `ExecuteChangeSet` - Execute existing change set by ID
 - `DescribeStacks` - Get final stack status and outputs after execution
+
+**Delete Mode:**
+
+- `DescribeStacks` - Check that the stack exists and whether termination protection is enabled
+- `DeleteStack` - Delete the stack
 
 **Error Reporting (when change set creation fails):**
 

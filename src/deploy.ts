@@ -145,6 +145,36 @@ async function waitUntilStackDeleteComplete(
   )
 }
 
+export async function deleteStack(
+  cfn: CloudFormationClient,
+  stackName: string,
+  maxWaitTime = 21000
+): Promise<void> {
+  const stack = await getStack(cfn, stackName)
+
+  if (!stack || stack.StackStatus === 'DELETE_COMPLETE') {
+    core.info(`Stack ${stackName} does not exist. Nothing to delete.`)
+    return
+  }
+
+  if (stack.EnableTerminationProtection) {
+    throw new Error(
+      `Stack ${stackName} has termination protection enabled and was not deleted. Disable termination protection first.`
+    )
+  }
+
+  core.info(`Deleting stack ${stackName}`)
+  await cfn.send(
+    new DeleteStackCommand({ StackName: stack.StackId ?? stackName })
+  )
+  await waitUntilStackDeleteComplete(
+    { client: cfn, maxWaitTime, minDelay: 5 },
+    // The stack ID keeps working after the stack is gone, the name does not
+    { StackName: stack.StackId ?? stackName }
+  )
+  core.info(`Stack ${stackName} deleted`)
+}
+
 export async function executeExistingChangeSet(
   cfn: CloudFormationClient,
   stackName: string,

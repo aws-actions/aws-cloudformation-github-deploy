@@ -181,12 +181,19 @@ const executeSchema = baseSchema.extend({
   's3-prefix': z.string().optional().transform(emptyToUndefined)
 })
 
+const deleteSchema = baseSchema.extend({
+  mode: z.literal('delete'),
+  'timeout-in-minutes': z.string().optional().transform(parseNumber)
+})
+
 export function validateAndParseInputs(
   inputs: Record<string, string | undefined>
 ) {
   const mode = inputs.mode || 'create-and-execute'
 
-  if (mode === 'execute-only') {
+  if (mode === 'delete') {
+    return deleteSchema.parse(inputs)
+  } else if (mode === 'execute-only') {
     return executeSchema.parse(inputs)
   }
 

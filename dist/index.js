@@ -77793,6 +77793,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.waitUntilStackOperationComplete = waitUntilStackOperationComplete;
+exports.deleteStack = deleteStack;
 exports.executeExistingChangeSet = executeExistingChangeSet;
 exports.getChangeSetInfo = getChangeSetInfo;
 exports.cleanupChangeSet = cleanupChangeSet;
@@ -77894,6 +77895,25 @@ function waitUntilStackDeleteComplete(params, input) {
             }
         }
         throw new Error(`Timeout waiting for stack deletion after ${maxWaitTime} seconds`);
+    });
+}
+function deleteStack(cfn_1, stackName_1) {
+    return __awaiter(this, arguments, void 0, function* (cfn, stackName, maxWaitTime = 21000) {
+        var _a, _b;
+        const stack = yield getStack(cfn, stackName);
+        if (!stack || stack.StackStatus === 'DELETE_COMPLETE') {
+            core.info(`Stack ${stackName} does not exist. Nothing to delete.`);
+            return;
+        }
+        if (stack.EnableTerminationProtection) {
+            throw new Error(`Stack ${stackName} has termination protection enabled and was not deleted. Disable termination protection first.`);
+        }
+        core.info(`Deleting stack ${stackName}`);
+        yield cfn.send(new client_cloudformation_1.DeleteStackCommand({ StackName: (_a = stack.StackId) !== null && _a !== void 0 ? _a : stackName }));
+        yield waitUntilStackDeleteComplete({ client: cfn, maxWaitTime, minDelay: 5 }, 
+        // The stack ID keeps working after the stack is gone, the name does not
+        { StackName: (_b = stack.StackId) !== null && _b !== void 0 ? _b : stackName });
+        core.info(`Stack ${stackName} deleted`);
     });
 }
 function executeExistingChangeSet(cfn_1, stackName_1, changeSetId_1) {
@@ -79424,6 +79444,12 @@ function run() {
                 });
             }
             const cfn = new client_cloudformation_1.CloudFormationClient(Object.assign({}, clientConfiguration));
+            // Delete mode
+            if (inputs.mode === 'delete') {
+                const timeoutMinutes = inputs['timeout-in-minutes'];
+                yield (0, deploy_1.deleteStack)(cfn, inputs.name, typeof timeoutMinutes === 'number' ? timeoutMinutes * 60 : undefined);
+                return;
+            }
             // Execute existing change set mode
             if (inputs.mode === 'execute-only') {
                 // Calculate maxWaitTime for execute-only mode
@@ -80083,10 +80109,17 @@ const executeSchema = baseSchema.extend({
     's3-bucket': zod_1.z.string().optional().transform(emptyToUndefined),
     's3-prefix': zod_1.z.string().optional().transform(emptyToUndefined)
 });
+const deleteSchema = baseSchema.extend({
+    mode: zod_1.z.literal('delete'),
+    'timeout-in-minutes': zod_1.z.string().optional().transform(utils_1.parseNumber)
+});
 function validateAndParseInputs(inputs) {
     var _a;
     const mode = inputs.mode || 'create-and-execute';
-    if (mode === 'execute-only') {
+    if (mode === 'delete') {
+        return deleteSchema.parse(inputs);
+    }
+    else if (mode === 'execute-only') {
         return executeSchema.parse(inputs);
     }
     const parsed = createSchema.parse(inputs);
