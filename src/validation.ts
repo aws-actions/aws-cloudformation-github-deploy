@@ -25,9 +25,13 @@ const createSchema = baseSchema.extend({
   capabilities: z
     .string()
     .optional()
-    .transform(val =>
-      val ? val.split(',').map(cap => cap.trim()) : ['CAPABILITY_IAM']
-    ),
+    .transform(val => {
+      if (!val) return ['CAPABILITY_IAM']
+      // 'none' acknowledges no capabilities. Undefined omits the parameter,
+      // because CloudFormation rejects an empty Capabilities list.
+      if (val.trim().toLowerCase() === 'none') return undefined
+      return val.split(',').map(cap => cap.trim())
+    }),
   'parameter-overrides': z.string().optional().transform(parseParameters),
   'fail-on-empty-changeset': z
     .union([z.string(), z.boolean()])
