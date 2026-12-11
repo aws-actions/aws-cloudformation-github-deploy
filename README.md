@@ -77,6 +77,19 @@ Create change sets that can revert resource drift:
     deployment-mode: 'REVERT_DRIFT'
 ```
 
+### Express Deployments
+
+Set `deployment-config-mode` to `EXPRESS` to complete stack operations when resource configuration is applied, without waiting for resources to become ready to serve traffic. Allowed values are `STANDARD` and `EXPRESS`. When empty, no value is sent and CloudFormation uses `STANDARD`.
+
+```yaml
+- name: Deploy with express mode
+  uses: aws-actions/aws-cloudformation-github-deploy@v2
+  with:
+    name: MyStack
+    template: myStack.yaml
+    deployment-config-mode: 'EXPRESS'
+```
+
 ### PR Review Workflow
 
 Automatically comment on pull requests with change set details:

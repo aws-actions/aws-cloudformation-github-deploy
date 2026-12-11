@@ -83,6 +83,7 @@ const createInputs = (overrides: Partial<Inputs> = {}): Inputs => ({
   'change-set-name': '',
   'include-nested-stacks-change-set': '0',
   'deployment-mode': '',
+  'deployment-config-mode': '',
   's3-bucket': '',
   's3-prefix': '',
   'execute-change-set-id': '',
@@ -1624,5 +1625,42 @@ describe('Deploy CloudFormation Stack', () => {
 
     expect(core.setFailed).toHaveBeenCalledTimes(0)
     expect(mockS3Client).toHaveReceivedCommandTimes(PutObjectCommand, 0)
+  })
+
+  test('sends DeploymentConfig when deployment-config-mode is EXPRESS', async () => {
+    const inputs = createInputs({ 'deployment-config-mode': 'EXPRESS' })
+    jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
+      return inputs[name]
+    })
+
+    await run()
+
+    expect(core.setFailed).toHaveBeenCalledTimes(0)
+    expect(mockCfnClient).toHaveReceivedCommandWith(CreateChangeSetCommand, {
+      DeploymentConfig: { Mode: 'EXPRESS' }
+    })
+  })
+
+  test('omits DeploymentConfig when deployment-config-mode is empty', async () => {
+    await run()
+
+    expect(core.setFailed).toHaveBeenCalledTimes(0)
+    const calls = mockCfnClient.commandCalls(CreateChangeSetCommand)
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls[0].args[0].input).not.toHaveProperty('DeploymentConfig')
+  })
+
+  test('fails on an invalid deployment-config-mode', async () => {
+    const inputs = createInputs({ 'deployment-config-mode': 'FAST' })
+    jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
+      return inputs[name]
+    })
+
+    await run()
+
+    expect(core.setFailed).toHaveBeenCalledWith(
+      expect.stringContaining('Invalid deployment-config-mode: FAST')
+    )
+    expect(mockCfnClient).toHaveReceivedCommandTimes(CreateChangeSetCommand, 0)
   })
 })

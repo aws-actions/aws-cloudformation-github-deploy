@@ -28,6 +28,7 @@ export type CreateStackInputWithName = CreateStackCommandInput & {
   StackName: string
   IncludeNestedStacksChangeSet?: boolean
   DeploymentMode?: 'REVERT_DRIFT'
+  DeploymentConfigMode?: 'STANDARD' | 'EXPRESS'
 }
 
 export type CreateChangeSetInput = CreateChangeSetCommandInput
@@ -88,6 +89,9 @@ export async function run(): Promise<void> {
         { required: false }
       ),
       'deployment-mode': core.getInput('deployment-mode', { required: false }),
+      'deployment-config-mode': core.getInput('deployment-config-mode', {
+        required: false
+      }),
       's3-bucket': core.getInput('s3-bucket', { required: false }),
       's3-prefix': core.getInput('s3-prefix', { required: false }),
       'execute-change-set-id': core.getInput('execute-change-set-id', {
@@ -226,6 +230,7 @@ export async function run(): Promise<void> {
       EnableTerminationProtection: inputs['termination-protection'],
       IncludeNestedStacksChangeSet: inputs['include-nested-stacks-change-set'],
       DeploymentMode: inputs['deployment-mode'],
+      DeploymentConfigMode: inputs['deployment-config-mode'],
       Parameters: inputs['parameter-overrides']
     }
 

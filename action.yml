@@ -75,6 +75,9 @@ inputs:
   deployment-mode:
     description: "The deployment mode for the change set. Use 'REVERT_DRIFT' to create a change set that reverts drift. Defaults to standard deployment."
     required: false
+  deployment-config-mode:
+    description: "The deployment configuration mode for stack operations. 'EXPRESS' completes the operation when resource configuration is applied, without waiting for resources to become ready to serve traffic. 'STANDARD' waits for resources to be ready. Leave empty to not send a value (CloudFormation uses STANDARD)."
+    required: false
 outputs:
   stack-id:
     description: "The id of the deployed stack. In addition, any outputs declared in the deployed CloudFormation stack will also be set as outputs for the action, e.g. if the stack has a stack output named 'foo', this action will also have an output named 'foo'."

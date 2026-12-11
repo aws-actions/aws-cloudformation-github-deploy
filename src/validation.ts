@@ -68,6 +68,16 @@ const createSchema = baseSchema.extend({
         `Invalid deployment-mode: ${val}. Only 'REVERT_DRIFT' is supported.`
       )
     }),
+  'deployment-config-mode': z
+    .string()
+    .optional()
+    .transform(val => {
+      if (!val) return undefined
+      if (val === 'STANDARD' || val === 'EXPRESS') return val
+      throw new Error(
+        `Invalid deployment-config-mode: ${val}. Must be 'STANDARD' or 'EXPRESS'.`
+      )
+    }),
   's3-bucket': z.string().optional().transform(emptyToUndefined),
   's3-prefix': z.string().optional().transform(emptyToUndefined),
   'execute-change-set-id': z
@@ -84,6 +94,7 @@ const executeSchema = baseSchema.extend({
   template: z.string().optional().transform(emptyToUndefined),
   'parameter-overrides': z.string().optional().transform(emptyToUndefined),
   'deployment-mode': z.string().optional().transform(emptyToUndefined),
+  'deployment-config-mode': z.string().optional().transform(emptyToUndefined),
   capabilities: z.string().optional().transform(emptyToUndefined),
   'fail-on-empty-changeset': z.string().optional().transform(emptyToUndefined),
   'no-execute-changeset': z.string().optional().transform(emptyToUndefined),

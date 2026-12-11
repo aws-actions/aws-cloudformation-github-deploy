@@ -493,9 +493,18 @@ function buildCreateChangeSetParams(
     NotificationARNs: params.NotificationARNs,
     Tags: params.Tags,
     ChangeSetType: 'CREATE',
-    IncludeNestedStacks: params.IncludeNestedStacksChangeSet
+    IncludeNestedStacks: params.IncludeNestedStacksChangeSet,
     // DeploymentMode is not valid for CREATE change sets
+    ...deploymentConfig(params)
   }
+}
+
+function deploymentConfig(
+  params: CreateStackInputWithName
+): Pick<CreateChangeSetInput, 'DeploymentConfig'> {
+  return params.DeploymentConfigMode
+    ? { DeploymentConfig: { Mode: params.DeploymentConfigMode } }
+    : {}
 }
 
 function buildUpdateChangeSetParams(
@@ -516,7 +525,8 @@ function buildUpdateChangeSetParams(
     Tags: params.Tags,
     ChangeSetType: 'UPDATE',
     IncludeNestedStacks: params.IncludeNestedStacksChangeSet,
-    DeploymentMode: params.DeploymentMode // Only valid for UPDATE change sets
+    DeploymentMode: params.DeploymentMode, // Only valid for UPDATE change sets
+    ...deploymentConfig(params)
   }
 }
 
@@ -536,7 +546,12 @@ export async function deployStack(
     core.info(
       `Stack ${params.StackName} is in ROLLBACK_COMPLETE state. Deleting stack and recreating.`
     )
-    await cfn.send(new DeleteStackCommand({ StackName: params.StackName }))
+    await cfn.send(
+      new DeleteStackCommand({
+        StackName: params.StackName,
+        ...deploymentConfig(params)
+      })
+    )
     await waitUntilStackDeleteComplete(
       { client: cfn, maxWaitTime, minDelay: 5 },
       { StackName: params.StackName }
