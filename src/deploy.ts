@@ -10,6 +10,7 @@ import {
   ExecuteChangeSetCommand,
   DescribeStacksCommand,
   DescribeEventsCommand,
+  SetStackPolicyCommand,
   CloudFormationServiceException
 } from '@aws-sdk/client-cloudformation'
 import { CreateChangeSetInput, CreateStackInputWithName } from './main'
@@ -20,6 +21,21 @@ export interface ChangeSetInfo {
   hasChanges: boolean
   changesCount: number
   changesSummary: string
+}
+
+// DescribeStacks reports a missing stack as a ValidationError whose message says
+// the stack does not exist. Match on the message too, because the HTTP status
+// and error class are not always populated (proxies, SDK/runtime differences).
+function isStackNotFoundError(e: unknown): boolean {
+  if (!(e instanceof Error)) return false
+  if (
+    e instanceof CloudFormationServiceException &&
+    e.$metadata?.httpStatusCode === 400 &&
+    e.name === 'ValidationError'
+  ) {
+    return true
+  }
+  return /Stack .*does not exist/.test(e.message)
 }
 
 export async function waitUntilStackOperationComplete(
@@ -117,11 +133,7 @@ async function waitUntilStackDeleteComplete(
       core.debug(`Stack delete in progress, waiting ${minDelay} seconds...`)
       await new Promise(resolve => setTimeout(resolve, minDelay * 1000))
     } catch (error) {
-      if (
-        error instanceof CloudFormationServiceException &&
-        error.$metadata.httpStatusCode === 400 &&
-        error.name === 'ValidationError'
-      ) {
+      if (isStackNotFoundError(error)) {
         return
       }
       throw error
@@ -167,14 +179,16 @@ export async function executeExistingChangeSet(
   cfn: CloudFormationClient,
   stackName: string,
   changeSetId: string,
-  maxWaitTime = 21000
+  maxWaitTime = 21000,
+  disableRollback = false
 ): Promise<string | undefined> {
   core.debug(`Executing existing change set: ${changeSetId}`)
 
   await cfn.send(
     new ExecuteChangeSetCommand({
       ChangeSetName: changeSetId,
-      StackName: stackName
+      StackName: stackName,
+      ...(disableRollback ? { DisableRollback: true } : {})
     })
   )
 
@@ -352,7 +366,8 @@ export async function updateStack(
   noExecuteChangeSet: boolean,
   noDeleteFailedChangeSet: boolean,
   maxWaitTime = 21000,
-  onChangeSetReady?: () => void
+  onChangeSetReady?: () => void,
+  disableRollback = false
 ): Promise<{ stackId?: string; changeSetInfo?: ChangeSetInfo }> {
   core.debug('Creating CloudFormation Change Set')
   const createResponse = await cfn.send(new CreateChangeSetCommand(params))
@@ -411,7 +426,9 @@ export async function updateStack(
   await cfn.send(
     new ExecuteChangeSetCommand({
       ChangeSetName: params.ChangeSetName,
-      StackName: params.StackName
+      StackName: params.StackName,
+      // Sent only when true, so the API default applies otherwise
+      ...(disableRollback ? { DisableRollback: true } : {})
     })
   )
 
@@ -495,11 +512,7 @@ async function getStack(
       `Stack ${stackNameOrId} not found, but CloudFormation did not throw an exception. This is an unexpected situation, has the SDK changed unexpectedly?`
     )
   } catch (e) {
-    if (
-      e instanceof CloudFormationServiceException &&
-      e.$metadata.httpStatusCode === 400 &&
-      e.name === 'ValidationError'
-    ) {
+    if (isStackNotFoundError(e)) {
       return undefined
     }
     throw e
@@ -523,9 +536,18 @@ function buildCreateChangeSetParams(
     NotificationARNs: params.NotificationARNs,
     Tags: params.Tags,
     ChangeSetType: 'CREATE',
-    IncludeNestedStacks: params.IncludeNestedStacksChangeSet
+    IncludeNestedStacks: params.IncludeNestedStacksChangeSet,
     // DeploymentMode is not valid for CREATE change sets
+    ...deploymentConfig(params)
   }
+}
+
+function deploymentConfig(
+  params: CreateStackInputWithName
+): Pick<CreateChangeSetInput, 'DeploymentConfig'> {
+  return params.DeploymentConfig
+    ? { DeploymentConfig: params.DeploymentConfig }
+    : {}
 }
 
 function buildUpdateChangeSetParams(
@@ -546,7 +568,9 @@ function buildUpdateChangeSetParams(
     Tags: params.Tags,
     ChangeSetType: 'UPDATE',
     IncludeNestedStacks: params.IncludeNestedStacksChangeSet,
-    DeploymentMode: params.DeploymentMode // Only valid for UPDATE change sets
+    DeploymentMode: params.DeploymentMode, // Only valid for UPDATE change sets
+    UsePreviousTemplate: params.UsePreviousTemplate, // Only valid for UPDATE change sets
+    ...deploymentConfig(params)
   }
 }
 
@@ -566,12 +590,23 @@ export async function deployStack(
     core.info(
       `Stack ${params.StackName} is in ROLLBACK_COMPLETE state. Deleting stack and recreating.`
     )
-    await cfn.send(new DeleteStackCommand({ StackName: params.StackName }))
+    await cfn.send(
+      new DeleteStackCommand({
+        StackName: params.StackName,
+        ...deploymentConfig(params)
+      })
+    )
     await waitUntilStackDeleteComplete(
       { client: cfn, maxWaitTime, minDelay: 5 },
       { StackName: params.StackName }
     )
     stack = undefined
+  }
+
+  if (!stack && params.UsePreviousTemplate) {
+    throw new Error(
+      `Cannot use 'use-previous-template': stack ${params.StackName} does not exist`
+    )
   }
 
   if (!stack) {
@@ -586,7 +621,8 @@ export async function deployStack(
       noExecuteChangeSet,
       noDeleteFailedChangeSet,
       maxWaitTime,
-      onChangeSetReady
+      onChangeSetReady,
+      params.DisableRollback
     )
   }
 
@@ -601,7 +637,23 @@ export async function deployStack(
     noExecuteChangeSet,
     noDeleteFailedChangeSet,
     maxWaitTime,
-    onChangeSetReady
+    onChangeSetReady,
+    params.DisableRollback
+  )
+}
+
+export async function setStackPolicy(
+  cfn: CloudFormationClient,
+  stackName: string,
+  policy: { body?: string; url?: string }
+): Promise<void> {
+  core.debug(`Setting stack policy on ${stackName}`)
+  await cfn.send(
+    new SetStackPolicyCommand({
+      StackName: stackName,
+      StackPolicyBody: policy.body,
+      StackPolicyURL: policy.url
+    })
   )
 }
 

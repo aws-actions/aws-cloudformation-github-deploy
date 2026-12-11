@@ -4882,7 +4882,7 @@ const commonParams = {
     UseDualStack: { type: "builtInParams", name: "useDualstackEndpoint" },
 };
 
-var version = "3.1184.0";
+var version = "3.1188.0";
 var packageInfo = {
 	version: version};
 
@@ -5315,6 +5315,21 @@ class HookResultNotFoundException extends CloudFormationServiceException {
         this.Message = opts.Message;
     }
 }
+class TypePolicyNotFoundException extends CloudFormationServiceException {
+    static shapeId = "com.amazonaws.cloudformation#TypePolicyNotFoundException";
+    name = "TypePolicyNotFoundException";
+    $fault = "client";
+    Message;
+    constructor(opts) {
+        super({
+            name: "TypePolicyNotFoundException",
+            $fault: "client",
+            ...opts,
+        });
+        Object.setPrototypeOf(this, TypePolicyNotFoundException.prototype);
+        this.Message = opts.Message;
+    }
+}
 class StackNotFoundException extends CloudFormationServiceException {
     static shapeId = "com.amazonaws.cloudformation#StackNotFoundException";
     name = "StackNotFoundException";
@@ -5342,6 +5357,21 @@ class ResourceScanInProgressException extends CloudFormationServiceException {
             ...opts,
         });
         Object.setPrototypeOf(this, ResourceScanInProgressException.prototype);
+        this.Message = opts.Message;
+    }
+}
+class ValidationException extends CloudFormationServiceException {
+    static shapeId = "com.amazonaws.cloudformation#ValidationException";
+    name = "ValidationException";
+    $fault = "client";
+    Message;
+    constructor(opts) {
+        super({
+            name: "ValidationException",
+            $fault: "client",
+            ...opts,
+        });
+        Object.setPrototypeOf(this, ValidationException.prototype);
         this.Message = opts.Message;
     }
 }
@@ -5600,6 +5630,9 @@ const _DTIes = "DescribeTypeInput";
 const _DTO = "DeactivateTypeOutput";
 const _DTOe = "DeregisterTypeOutput";
 const _DTOes = "DescribeTypeOutput";
+const _DTP = "DeleteTypePolicy";
+const _DTPI = "DeleteTypePolicyInput";
+const _DTPO = "DeleteTypePolicyOutput";
 const _DTR = "DescribeTypeRegistration";
 const _DTRI = "DescribeTypeRegistrationInput";
 const _DTRO = "DescribeTypeRegistrationOutput";
@@ -5675,6 +5708,9 @@ const _GTIe = "GetTemplateInput";
 const _GTN = "GeneratedTemplateName";
 const _GTNFE = "GeneratedTemplateNotFoundException";
 const _GTO = "GetTemplateOutput";
+const _GTP = "GetTypePolicy";
+const _GTPI = "GetTypePolicyInput";
+const _GTPO = "GetTypePolicyOutput";
 const _GTS = "GetTemplateSummary";
 const _GTSI = "GetTemplateSummaryInput";
 const _GTSO = "GetTemplateSummaryOutput";
@@ -5814,6 +5850,7 @@ const _NGTN = "NewGeneratedTemplateName";
 const _NOR = "NumberOfResources";
 const _NT = "NextToken";
 const _O = "Output";
+const _OAI = "OwnerAccountId";
 const _OE = "OperationEvents";
 const _OEp = "OperationEntry";
 const _OEpe = "OperationEvent";
@@ -5821,6 +5858,7 @@ const _OF = "OnFailure";
 const _OI = "OperationId";
 const _OIAEE = "OperationIdAlreadyExistsException";
 const _OIPE = "OperationInProgressException";
+const _OIr = "OrganizationId";
 const _OK = "OutputKey";
 const _ONFE = "OperationNotFoundException";
 const _OP = "OperationPreferences";
@@ -5842,9 +5880,10 @@ const _PAC = "PendingAccountsCount";
 const _PC = "PercentageCompleted";
 const _PCSI = "ParentChangeSetId";
 const _PCa = "ParameterConstraints";
-const _PD = "ParameterDeclaration";
+const _PD = "PolicyDocument";
 const _PDC = "PreviousDeploymentContext";
-const _PDa = "ParameterDeclarations";
+const _PDa = "ParameterDeclaration";
+const _PDar = "ParameterDeclarations";
 const _PDr = "PropertyDifference";
 const _PDro = "PropertyDifferences";
 const _PI = "PublisherId";
@@ -5866,6 +5905,9 @@ const _PT = "ProvisioningType";
 const _PTA = "PublicTypeArn";
 const _PTI = "PublishTypeInput";
 const _PTO = "PublishTypeOutput";
+const _PTP = "PutTypePolicy";
+const _PTPI = "PutTypePolicyInput";
+const _PTPO = "PutTypePolicyOutput";
 const _PTa = "ParameterType";
 const _PTu = "PublishType";
 const _PV = "PreviousValue";
@@ -6115,6 +6157,7 @@ const _TNA = "TypeNameAlias";
 const _TNFE = "TypeNotFoundException";
 const _TNP = "TypeNamePrefix";
 const _TP = "TemplateParameter";
+const _TPNFE = "TypePolicyNotFoundException";
 const _TPe = "TemplateProgress";
 const _TPem = "TemplateParameters";
 const _TR = "TagResources";
@@ -6146,6 +6189,7 @@ const _Tar = "Target";
 const _Ti = "Timestamp";
 const _Ty = "Types";
 const _U = "Url";
+const _UA = "UpdatedAt";
 const _UAER = "UseAdminExecutionRole";
 const _UGT = "UpdateGeneratedTemplate";
 const _UGTI = "UpdateGeneratedTemplateInput";
@@ -6171,6 +6215,7 @@ const _UTPI = "UpdateTerminationProtectionInput";
 const _UTPO = "UpdateTerminationProtectionOutput";
 const _V = "Value";
 const _VB = "VersionBump";
+const _VE = "ValidationException";
 const _VFM = "ValidationFailureMode";
 const _VI = "VersionId";
 const _VN = "ValidationName";
@@ -6372,6 +6417,18 @@ var TypeNotFoundException$ = [-3, n0, _TNFE,
     [0]
 ];
 n0_registry.registerError(TypeNotFoundException$, TypeNotFoundException);
+var TypePolicyNotFoundException$ = [-3, n0, _TPNFE,
+    { [_aQE]: [`TypePolicyNotFoundException`, 404], [_e]: _c, [_hE]: 404 },
+    [_M],
+    [0]
+];
+n0_registry.registerError(TypePolicyNotFoundException$, TypePolicyNotFoundException);
+var ValidationException$ = [-3, n0, _VE,
+    { [_aQE]: [`ValidationException`, 400], [_e]: _c, [_hE]: 400 },
+    [_M],
+    [0]
+];
+n0_registry.registerError(ValidationException$, ValidationException);
 const errorTypeRegistries = [
     _s_registry,
     n0_registry,
@@ -6587,6 +6644,16 @@ var DeleteStackSetInput$ = [3, n0, _DSSI,
     [0, 0], 1
 ];
 var DeleteStackSetOutput$ = [3, n0, _DSSO,
+    0,
+    [],
+    []
+];
+var DeleteTypePolicyInput$ = [3, n0, _DTPI,
+    0,
+    [_T, _TN],
+    [0, 0], 2
+];
+var DeleteTypePolicyOutput$ = [3, n0, _DTPO,
     0,
     [],
     []
@@ -6926,6 +6993,16 @@ var GetTemplateSummaryOutput$ = [3, n0, _GTSO,
     [_P, _D, _Ca, _CR, _RTe, _Ve, _Me, _DTe, _RIS, _W],
     [() => ParameterDeclarations, 0, 64 | 0, 0, 64 | 0, 0, 0, 64 | 0, () => ResourceIdentifierSummaries, () => Warnings$]
 ];
+var GetTypePolicyInput$ = [3, n0, _GTPI,
+    0,
+    [_T, _TN],
+    [0, 0], 2
+];
+var GetTypePolicyOutput$ = [3, n0, _GTPO,
+    0,
+    [_PD, _OIr, _OAI, _UA],
+    [0, 0, 0, 4]
+];
 var HookResultSummary$ = [3, n0, _HRS,
     0,
     [_HRI, _IP, _FM, _TN, _TVI, _TCVI, _S, _HSR, _IAn, _TT, _TI, _TA, _HET, _HC],
@@ -7206,7 +7283,7 @@ var ParameterConstraints$ = [3, n0, _PCa,
     [_AVl],
     [64 | 0]
 ];
-var ParameterDeclaration$ = [3, n0, _PD,
+var ParameterDeclaration$ = [3, n0, _PDa,
     0,
     [_PK, _DVe, _PTa, _NE, _D, _PCa],
     [0, 0, 0, 2, 0, () => ParameterConstraints$]
@@ -7230,6 +7307,16 @@ var PublishTypeOutput$ = [3, n0, _PTO,
     0,
     [_PTA],
     [0]
+];
+var PutTypePolicyInput$ = [3, n0, _PTPI,
+    0,
+    [_T, _TN, _PD],
+    [0, 0, 0], 3
+];
+var PutTypePolicyOutput$ = [3, n0, _PTPO,
+    0,
+    [],
+    []
 ];
 var RecordHandlerProgressInput$ = [3, n0, _RHPI,
     0,
@@ -7763,7 +7850,7 @@ var OperationResultFilters = [1, n0, _ORFp,
 var Outputs = [1, n0, _Ou,
     0, () => Output$
 ];
-var ParameterDeclarations = [1, n0, _PDa,
+var ParameterDeclarations = [1, n0, _PDar,
     0, () => ParameterDeclaration$
 ];
 var _Parameters = [1, n0, _P,
@@ -7955,6 +8042,9 @@ var DeleteStackInstances$ = [9, n0, _DSIel,
 var DeleteStackSet$ = [9, n0, _DSS,
     0, () => DeleteStackSetInput$, () => DeleteStackSetOutput$
 ];
+var DeleteTypePolicy$ = [9, n0, _DTP,
+    2, () => DeleteTypePolicyInput$, () => DeleteTypePolicyOutput$
+];
 var DeregisterType$ = [9, n0, _DTer,
     2, () => DeregisterTypeInput$, () => DeregisterTypeOutput$
 ];
@@ -8051,6 +8141,9 @@ var GetTemplate$ = [9, n0, _GT,
 var GetTemplateSummary$ = [9, n0, _GTS,
     0, () => GetTemplateSummaryInput$, () => GetTemplateSummaryOutput$
 ];
+var GetTypePolicy$ = [9, n0, _GTP,
+    2, () => GetTypePolicyInput$, () => GetTypePolicyOutput$
+];
 var ImportStacksToStackSet$ = [9, n0, _ISTSS,
     0, () => ImportStacksToStackSetInput$, () => ImportStacksToStackSetOutput$
 ];
@@ -8119,6 +8212,9 @@ var ListTypeVersions$ = [9, n0, _LTV,
 ];
 var PublishType$ = [9, n0, _PTu,
     2, () => PublishTypeInput$, () => PublishTypeOutput$
+];
+var PutTypePolicy$ = [9, n0, _PTP,
+    2, () => PutTypePolicyInput$, () => PutTypePolicyOutput$
 ];
 var RecordHandlerProgress$ = [9, n0, _RHP,
     2, () => RecordHandlerProgressInput$, () => RecordHandlerProgressOutput$
@@ -8384,6 +8480,9 @@ class DeleteStackInstancesCommand extends command(_ep0, _mw0, "DeleteStackInstan
 class DeleteStackSetCommand extends command(_ep0, _mw0, "DeleteStackSet", DeleteStackSet$) {
 }
 
+class DeleteTypePolicyCommand extends command(_ep0, _mw0, "DeleteTypePolicy", DeleteTypePolicy$) {
+}
+
 class DeregisterTypeCommand extends command(_ep0, _mw0, "DeregisterType", DeregisterType$) {
 }
 
@@ -8480,6 +8579,9 @@ class GetTemplateCommand extends command(_ep0, _mw0, "GetTemplate", GetTemplate$
 class GetTemplateSummaryCommand extends command(_ep0, _mw0, "GetTemplateSummary", GetTemplateSummary$) {
 }
 
+class GetTypePolicyCommand extends command(_ep0, _mw0, "GetTypePolicy", GetTypePolicy$) {
+}
+
 class ImportStacksToStackSetCommand extends command(_ep0, _mw0, "ImportStacksToStackSet", ImportStacksToStackSet$) {
 }
 
@@ -8547,6 +8649,9 @@ class ListTypeVersionsCommand extends command(_ep0, _mw0, "ListTypeVersions", Li
 }
 
 class PublishTypeCommand extends command(_ep0, _mw0, "PublishType", PublishType$) {
+}
+
+class PutTypePolicyCommand extends command(_ep0, _mw0, "PutTypePolicy", PutTypePolicy$) {
 }
 
 class RecordHandlerProgressCommand extends command(_ep0, _mw0, "RecordHandlerProgress", RecordHandlerProgress$) {
@@ -9558,6 +9663,7 @@ const commands = {
     DeleteStackCommand,
     DeleteStackInstancesCommand,
     DeleteStackSetCommand,
+    DeleteTypePolicyCommand,
     DeregisterTypeCommand,
     DescribeAccountLimitsCommand,
     DescribeChangeSetCommand,
@@ -9590,6 +9696,7 @@ const commands = {
     GetStackPolicyCommand,
     GetTemplateCommand,
     GetTemplateSummaryCommand,
+    GetTypePolicyCommand,
     ImportStacksToStackSetCommand,
     ListChangeSetsCommand,
     ListExportsCommand,
@@ -9613,6 +9720,7 @@ const commands = {
     ListTypesCommand,
     ListTypeVersionsCommand,
     PublishTypeCommand,
+    PutTypePolicyCommand,
     RecordHandlerProgressCommand,
     RegisterPublisherCommand,
     RegisterTypeCommand,
@@ -10120,6 +10228,7 @@ const TypeTestsStatus = {
     PASSED: "PASSED",
 };
 const Visibility = {
+    ORG: "ORG",
     PRIVATE: "PRIVATE",
     PUBLIC: "PUBLIC",
 };
@@ -10326,6 +10435,10 @@ exports.DeleteStackSet$ = DeleteStackSet$;
 exports.DeleteStackSetCommand = DeleteStackSetCommand;
 exports.DeleteStackSetInput$ = DeleteStackSetInput$;
 exports.DeleteStackSetOutput$ = DeleteStackSetOutput$;
+exports.DeleteTypePolicy$ = DeleteTypePolicy$;
+exports.DeleteTypePolicyCommand = DeleteTypePolicyCommand;
+exports.DeleteTypePolicyInput$ = DeleteTypePolicyInput$;
+exports.DeleteTypePolicyOutput$ = DeleteTypePolicyOutput$;
 exports.DeletionMode = DeletionMode;
 exports.DeploymentConfig$ = DeploymentConfig$;
 exports.DeploymentConfigMode = DeploymentConfigMode;
@@ -10473,6 +10586,10 @@ exports.GetTemplateSummary$ = GetTemplateSummary$;
 exports.GetTemplateSummaryCommand = GetTemplateSummaryCommand;
 exports.GetTemplateSummaryInput$ = GetTemplateSummaryInput$;
 exports.GetTemplateSummaryOutput$ = GetTemplateSummaryOutput$;
+exports.GetTypePolicy$ = GetTypePolicy$;
+exports.GetTypePolicyCommand = GetTypePolicyCommand;
+exports.GetTypePolicyInput$ = GetTypePolicyInput$;
+exports.GetTypePolicyOutput$ = GetTypePolicyOutput$;
 exports.HandlerErrorCode = HandlerErrorCode;
 exports.HookCategory = HookCategory;
 exports.HookFailureMode = HookFailureMode;
@@ -10621,6 +10738,10 @@ exports.PublishTypeCommand = PublishTypeCommand;
 exports.PublishTypeInput$ = PublishTypeInput$;
 exports.PublishTypeOutput$ = PublishTypeOutput$;
 exports.PublisherStatus = PublisherStatus;
+exports.PutTypePolicy$ = PutTypePolicy$;
+exports.PutTypePolicyCommand = PutTypePolicyCommand;
+exports.PutTypePolicyInput$ = PutTypePolicyInput$;
+exports.PutTypePolicyOutput$ = PutTypePolicyOutput$;
 exports.RecordHandlerProgress$ = RecordHandlerProgress$;
 exports.RecordHandlerProgressCommand = RecordHandlerProgressCommand;
 exports.RecordHandlerProgressInput$ = RecordHandlerProgressInput$;
@@ -10785,6 +10906,8 @@ exports.TypeConfigurationNotFoundException$ = TypeConfigurationNotFoundException
 exports.TypeFilters$ = TypeFilters$;
 exports.TypeNotFoundException = TypeNotFoundException;
 exports.TypeNotFoundException$ = TypeNotFoundException$;
+exports.TypePolicyNotFoundException = TypePolicyNotFoundException;
+exports.TypePolicyNotFoundException$ = TypePolicyNotFoundException$;
 exports.TypeSummary$ = TypeSummary$;
 exports.TypeTestsStatus = TypeTestsStatus;
 exports.TypeVersionSummary$ = TypeVersionSummary$;
@@ -10812,6 +10935,8 @@ exports.ValidateTemplate$ = ValidateTemplate$;
 exports.ValidateTemplateCommand = ValidateTemplateCommand;
 exports.ValidateTemplateInput$ = ValidateTemplateInput$;
 exports.ValidateTemplateOutput$ = ValidateTemplateOutput$;
+exports.ValidationException = ValidationException;
+exports.ValidationException$ = ValidationException$;
 exports.ValidationStatus = ValidationStatus;
 exports.VersionBump = VersionBump;
 exports.Visibility = Visibility;
@@ -15749,7 +15874,7 @@ var WriteGetObjectResponse$ = [9, n0, _WGOR,
 class CreateSessionCommand extends command(_ep4, _mw0, "CreateSession", CreateSession$) {
 }
 
-var version = "3.1184.0";
+var version = "3.1188.0";
 var packageInfo = {
 	version: version};
 
@@ -23123,7 +23248,7 @@ const commonParams = {
     UseDualStack: { type: "builtInParams", name: "useDualstackEndpoint" },
 };
 
-var version = "3.998.5";
+var version = "3.998.6";
 var packageInfo = {
 	version: version};
 
@@ -23734,7 +23859,7 @@ const commonParams = {
     UseDualStack: { type: "builtInParams", name: "useDualstackEndpoint" },
 };
 
-var version = "3.998.5";
+var version = "3.998.6";
 var packageInfo = {
 	version: version};
 
@@ -24428,7 +24553,7 @@ const commonParams = {
     UseDualStack: { type: "builtInParams", name: "useDualstackEndpoint" },
 };
 
-var version = "3.998.5";
+var version = "3.998.6";
 var packageInfo = {
 	version: version};
 
@@ -25089,7 +25214,7 @@ const commonParams = {
     UseDualStack: { type: "builtInParams", name: "useDualstackEndpoint" },
 };
 
-var version = "3.998.5";
+var version = "3.998.6";
 var packageInfo = {
 	version: version};
 
@@ -77674,9 +77799,24 @@ exports.getChangeSetInfo = getChangeSetInfo;
 exports.cleanupChangeSet = cleanupChangeSet;
 exports.updateStack = updateStack;
 exports.deployStack = deployStack;
+exports.setStackPolicy = setStackPolicy;
 exports.getStackOutputs = getStackOutputs;
 const core = __importStar(__nccwpck_require__(7484));
 const client_cloudformation_1 = __nccwpck_require__(3805);
+// DescribeStacks reports a missing stack as a ValidationError whose message says
+// the stack does not exist. Match on the message too, because the HTTP status
+// and error class are not always populated (proxies, SDK/runtime differences).
+function isStackNotFoundError(e) {
+    var _a;
+    if (!(e instanceof Error))
+        return false;
+    if (e instanceof client_cloudformation_1.CloudFormationServiceException &&
+        ((_a = e.$metadata) === null || _a === void 0 ? void 0 : _a.httpStatusCode) === 400 &&
+        e.name === 'ValidationError') {
+        return true;
+    }
+    return /Stack .*does not exist/.test(e.message);
+}
 function waitUntilStackOperationComplete(params, input) {
     return __awaiter(this, void 0, void 0, function* () {
         var _a;
@@ -77748,9 +77888,7 @@ function waitUntilStackDeleteComplete(params, input) {
                 yield new Promise(resolve => setTimeout(resolve, minDelay * 1000));
             }
             catch (error) {
-                if (error instanceof client_cloudformation_1.CloudFormationServiceException &&
-                    error.$metadata.httpStatusCode === 400 &&
-                    error.name === 'ValidationError') {
+                if (isStackNotFoundError(error)) {
                     return;
                 }
                 throw error;
@@ -77779,12 +77917,9 @@ function deleteStack(cfn_1, stackName_1) {
     });
 }
 function executeExistingChangeSet(cfn_1, stackName_1, changeSetId_1) {
-    return __awaiter(this, arguments, void 0, function* (cfn, stackName, changeSetId, maxWaitTime = 21000) {
+    return __awaiter(this, arguments, void 0, function* (cfn, stackName, changeSetId, maxWaitTime = 21000, disableRollback = false) {
         core.debug(`Executing existing change set: ${changeSetId}`);
-        yield cfn.send(new client_cloudformation_1.ExecuteChangeSetCommand({
-            ChangeSetName: changeSetId,
-            StackName: stackName
-        }));
+        yield cfn.send(new client_cloudformation_1.ExecuteChangeSetCommand(Object.assign({ ChangeSetName: changeSetId, StackName: stackName }, (disableRollback ? { DisableRollback: true } : {}))));
         core.debug('Waiting for CloudFormation stack operation to complete');
         try {
             yield waitUntilStackOperationComplete({ client: cfn, maxWaitTime, minDelay: 10 }, { StackName: stackName });
@@ -77900,7 +78035,7 @@ function cleanupChangeSet(cfn, stack, params, failOnEmptyChangeSet, noDeleteFail
     });
 }
 function updateStack(cfn_1, stack_1, params_1, failOnEmptyChangeSet_1, noExecuteChangeSet_1, noDeleteFailedChangeSet_1) {
-    return __awaiter(this, arguments, void 0, function* (cfn, stack, params, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime = 21000, onChangeSetReady) {
+    return __awaiter(this, arguments, void 0, function* (cfn, stack, params, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime = 21000, onChangeSetReady, disableRollback = false) {
         var _a, _b, _c, _d;
         core.debug('Creating CloudFormation Change Set');
         const createResponse = yield cfn.send(new client_cloudformation_1.CreateChangeSetCommand(params));
@@ -77929,10 +78064,7 @@ function updateStack(cfn_1, stack_1, params_1, failOnEmptyChangeSet_1, noExecute
             onChangeSetReady();
         }
         core.debug('Executing CloudFormation change set');
-        yield cfn.send(new client_cloudformation_1.ExecuteChangeSetCommand({
-            ChangeSetName: params.ChangeSetName,
-            StackName: params.StackName
-        }));
+        yield cfn.send(new client_cloudformation_1.ExecuteChangeSetCommand(Object.assign({ ChangeSetName: params.ChangeSetName, StackName: params.StackName }, (disableRollback ? { DisableRollback: true } : {}))));
         core.debug('Updating CloudFormation stack');
         try {
             yield waitUntilStackOperationComplete({
@@ -77986,9 +78118,7 @@ function getStack(cfn, stackNameOrId) {
             throw new Error(`Stack ${stackNameOrId} not found, but CloudFormation did not throw an exception. This is an unexpected situation, has the SDK changed unexpectedly?`);
         }
         catch (e) {
-            if (e instanceof client_cloudformation_1.CloudFormationServiceException &&
-                e.$metadata.httpStatusCode === 400 &&
-                e.name === 'ValidationError') {
+            if (isStackNotFoundError(e)) {
                 return undefined;
             }
             throw e;
@@ -77996,58 +78126,46 @@ function getStack(cfn, stackNameOrId) {
     });
 }
 function buildCreateChangeSetParams(params, changeSetName) {
-    return {
-        ChangeSetName: changeSetName,
-        StackName: params.StackName,
-        TemplateBody: params.TemplateBody,
-        TemplateURL: params.TemplateURL,
-        Parameters: params.Parameters,
-        Capabilities: params.Capabilities,
-        ResourceTypes: params.ResourceTypes,
-        RoleARN: params.RoleARN,
-        RollbackConfiguration: params.RollbackConfiguration,
-        NotificationARNs: params.NotificationARNs,
-        Tags: params.Tags,
-        ChangeSetType: 'CREATE',
-        IncludeNestedStacks: params.IncludeNestedStacksChangeSet
-        // DeploymentMode is not valid for CREATE change sets
-    };
+    return Object.assign({ ChangeSetName: changeSetName, StackName: params.StackName, TemplateBody: params.TemplateBody, TemplateURL: params.TemplateURL, Parameters: params.Parameters, Capabilities: params.Capabilities, ResourceTypes: params.ResourceTypes, RoleARN: params.RoleARN, RollbackConfiguration: params.RollbackConfiguration, NotificationARNs: params.NotificationARNs, Tags: params.Tags, ChangeSetType: 'CREATE', IncludeNestedStacks: params.IncludeNestedStacksChangeSet }, deploymentConfig(params));
+}
+function deploymentConfig(params) {
+    return params.DeploymentConfig
+        ? { DeploymentConfig: params.DeploymentConfig }
+        : {};
 }
 function buildUpdateChangeSetParams(params, changeSetName) {
-    return {
-        ChangeSetName: changeSetName,
-        StackName: params.StackName,
-        TemplateBody: params.TemplateBody,
-        TemplateURL: params.TemplateURL,
-        Parameters: params.Parameters,
-        Capabilities: params.Capabilities,
-        ResourceTypes: params.ResourceTypes,
-        RoleARN: params.RoleARN,
-        RollbackConfiguration: params.RollbackConfiguration,
-        NotificationARNs: params.NotificationARNs,
-        Tags: params.Tags,
-        ChangeSetType: 'UPDATE',
-        IncludeNestedStacks: params.IncludeNestedStacksChangeSet,
-        DeploymentMode: params.DeploymentMode // Only valid for UPDATE change sets
-    };
+    return Object.assign({ ChangeSetName: changeSetName, StackName: params.StackName, TemplateBody: params.TemplateBody, TemplateURL: params.TemplateURL, Parameters: params.Parameters, Capabilities: params.Capabilities, ResourceTypes: params.ResourceTypes, RoleARN: params.RoleARN, RollbackConfiguration: params.RollbackConfiguration, NotificationARNs: params.NotificationARNs, Tags: params.Tags, ChangeSetType: 'UPDATE', IncludeNestedStacks: params.IncludeNestedStacksChangeSet, DeploymentMode: params.DeploymentMode, UsePreviousTemplate: params.UsePreviousTemplate }, deploymentConfig(params));
 }
 function deployStack(cfn_1, params_1, changeSetName_1, failOnEmptyChangeSet_1, noExecuteChangeSet_1, noDeleteFailedChangeSet_1) {
     return __awaiter(this, arguments, void 0, function* (cfn, params, changeSetName, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime = 21000, onChangeSetReady) {
         let stack = yield getStack(cfn, params.StackName);
         if ((stack === null || stack === void 0 ? void 0 : stack.StackStatus) === 'ROLLBACK_COMPLETE') {
             core.info(`Stack ${params.StackName} is in ROLLBACK_COMPLETE state. Deleting stack and recreating.`);
-            yield cfn.send(new client_cloudformation_1.DeleteStackCommand({ StackName: params.StackName }));
+            yield cfn.send(new client_cloudformation_1.DeleteStackCommand(Object.assign({ StackName: params.StackName }, deploymentConfig(params))));
             yield waitUntilStackDeleteComplete({ client: cfn, maxWaitTime, minDelay: 5 }, { StackName: params.StackName });
             stack = undefined;
+        }
+        if (!stack && params.UsePreviousTemplate) {
+            throw new Error(`Cannot use 'use-previous-template': stack ${params.StackName} does not exist`);
         }
         if (!stack) {
             core.debug(`Creating CloudFormation Stack via Change Set`);
             const createParams = buildCreateChangeSetParams(params, changeSetName);
-            return yield updateStack(cfn, { StackId: undefined }, createParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady);
+            return yield updateStack(cfn, { StackId: undefined }, createParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady, params.DisableRollback);
         }
         core.debug(`Updating CloudFormation Stack via Change Set`);
         const updateParams = buildUpdateChangeSetParams(params, changeSetName);
-        return yield updateStack(cfn, stack, updateParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady);
+        return yield updateStack(cfn, stack, updateParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady, params.DisableRollback);
+    });
+}
+function setStackPolicy(cfn, stackName, policy) {
+    return __awaiter(this, void 0, void 0, function* () {
+        core.debug(`Setting stack policy on ${stackName}`);
+        yield cfn.send(new client_cloudformation_1.SetStackPolicyCommand({
+            StackName: stackName,
+            StackPolicyBody: policy.body,
+            StackPolicyURL: policy.url
+        }));
     });
 }
 function getStackOutputs(cfn, stackId) {
@@ -78375,9 +78493,13 @@ class EventPollerImpl {
             try {
                 let allEvents = [];
                 let nextToken;
-                let hitSeenEvent = false;
-                // Paginate, but stop early when we hit an event we've already seen
-                // (API returns newest-first, so older = already processed)
+                let reachedKnownEvents = false;
+                // Same window filterNewEvents() applies below
+                const oldestRelevant = new Date(this.deploymentStartTime.getTime() - 30000);
+                // Paginate, but stop early when we hit an event we've already seen or
+                // one from before this deployment (API returns newest-first, so
+                // everything after it is older still). Without the time check the first
+                // poll, which has seen nothing yet, pages through the whole stack history.
                 do {
                     const command = new client_cloudformation_1.DescribeEventsCommand({
                         StackName: this.stackName,
@@ -78387,13 +78509,14 @@ class EventPollerImpl {
                     const pageEvents = response.OperationEvents || [];
                     for (const event of pageEvents) {
                         const eventId = event.EventId || this.createEventId(event);
-                        if (this.seenEventIds.has(eventId)) {
-                            hitSeenEvent = true;
+                        if (this.seenEventIds.has(eventId) ||
+                            (event.Timestamp && event.Timestamp < oldestRelevant)) {
+                            reachedKnownEvents = true;
                             break;
                         }
                         allEvents.push(event);
                     }
-                    nextToken = hitSeenEvent ? undefined : response.NextToken;
+                    nextToken = reachedKnownEvents ? undefined : response.NextToken;
                 } while (nextToken);
                 // Filter for deployment time window
                 const newEvents = this.filterNewEvents(allEvents);
@@ -79267,6 +79390,10 @@ function run() {
                 mode: core.getInput('mode', { required: false }),
                 name: core.getInput('name', { required: true }),
                 template: core.getInput('template', { required: false }),
+                'stack-policy': core.getInput('stack-policy', { required: false }),
+                'use-previous-template': core.getInput('use-previous-template', {
+                    required: false
+                }),
                 capabilities: core.getInput('capabilities', { required: false }),
                 'parameter-overrides': core.getInput('parameter-overrides', {
                     required: false
@@ -79296,6 +79423,9 @@ function run() {
                 'change-set-name': core.getInput('change-set-name', { required: false }),
                 'include-nested-stacks-change-set': core.getInput('include-nested-stacks-change-set', { required: false }),
                 'deployment-mode': core.getInput('deployment-mode', { required: false }),
+                'deployment-config': core.getInput('deployment-config', {
+                    required: false
+                }),
                 's3-bucket': core.getInput('s3-bucket', { required: false }),
                 's3-prefix': core.getInput('s3-prefix', { required: false }),
                 'execute-change-set-id': core.getInput('execute-change-set-id', {
@@ -79349,7 +79479,7 @@ function run() {
                     core.warning(`Failed to start event streaming: ${error instanceof Error ? error.message : String(error)}`);
                 }
                 try {
-                    const stackId = yield (0, deploy_1.executeExistingChangeSet)(cfn, inputs.name, inputs['execute-change-set-id'], maxWaitTime);
+                    const stackId = yield (0, deploy_1.executeExistingChangeSet)(cfn, inputs.name, inputs['execute-change-set-id'], maxWaitTime, (0, utils_1.parseBoolean)(inputs['disable-rollback']));
                     core.setOutput('stack-id', stackId || 'UNKNOWN');
                     if (stackId) {
                         const outputs = yield (0, deploy_1.getStackOutputs)(cfn, stackId);
@@ -79369,7 +79499,10 @@ function run() {
             // Setup CloudFormation Stack
             let templateBody;
             let templateUrl;
-            if ((0, utils_1.isUrl)(inputs.template)) {
+            if (inputs['use-previous-template']) {
+                core.debug('Using the template of the existing stack');
+            }
+            else if ((0, utils_1.isUrl)(inputs.template)) {
                 core.debug('Using CloudFormation Stack from Amazon S3 Bucket');
                 templateUrl = inputs.template;
             }
@@ -79412,6 +79545,8 @@ function run() {
                 EnableTerminationProtection: inputs['termination-protection'],
                 IncludeNestedStacksChangeSet: inputs['include-nested-stacks-change-set'],
                 DeploymentMode: inputs['deployment-mode'],
+                UsePreviousTemplate: inputs['use-previous-template'] || undefined,
+                DeploymentConfig: inputs['deployment-config'],
                 Parameters: inputs['parameter-overrides']
             };
             // Calculate maxWaitTime: use timeout-in-minutes if provided, otherwise default to 5h50m (safe for GitHub Actions 6h limit)
@@ -79447,6 +79582,26 @@ function run() {
                     }
                 });
                 core.setOutput('stack-id', result.stackId || params.StackName);
+                // CreateChangeSet has no stack policy field, so apply it once the stack
+                // operation has run.
+                const executed = !inputs['no-execute-changeset'] && inputs.mode !== 'create-only';
+                if (inputs['stack-policy'] && executed) {
+                    const policy = inputs['stack-policy'];
+                    if ((0, utils_1.isUrl)(policy)) {
+                        yield (0, deploy_1.setStackPolicy)(cfn, params.StackName, { url: policy });
+                    }
+                    else if (policy.trimStart().startsWith('{')) {
+                        yield (0, deploy_1.setStackPolicy)(cfn, params.StackName, { body: policy });
+                    }
+                    else {
+                        const policyPath = path.isAbsolute(policy)
+                            ? policy
+                            : path.join(GITHUB_WORKSPACE, policy);
+                        yield (0, deploy_1.setStackPolicy)(cfn, params.StackName, {
+                            body: fs.readFileSync(policyPath, 'utf8')
+                        });
+                    }
+                }
                 // Set change set outputs when not executing
                 if (result.changeSetInfo) {
                     core.setOutput('change-set-id', result.changeSetInfo.changeSetId || '');
@@ -79750,16 +79905,88 @@ function configureProxy(proxyServer) {
 /***/ }),
 
 /***/ 4344:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.validateAndParseInputs = validateAndParseInputs;
 const zod_1 = __nccwpck_require__(924);
+const yaml = __importStar(__nccwpck_require__(4281));
+const client_cloudformation_1 = __nccwpck_require__(3805);
 const utils_1 = __nccwpck_require__(1798);
 // Helper transformers
 const emptyToUndefined = (val) => val && val.trim().length > 0 ? val : undefined;
+// One line per supported DeploymentConfig key. `satisfies` makes the compiler
+// reject keys that are not on the SDK's DeploymentConfig type.
+const deploymentConfigSchema = zod_1.z.strictObject({
+    Mode: zod_1.z.enum(Object.values(client_cloudformation_1.DeploymentConfigMode)).optional(),
+    DisableRollback: zod_1.z.boolean().optional()
+});
+// Accepts YAML or JSON (JSON is valid YAML). Empty input means not set.
+function parseDeploymentConfig(val) {
+    if (!val || val.trim().length === 0)
+        return undefined;
+    let parsed;
+    try {
+        parsed = yaml.load(val);
+    }
+    catch (err) {
+        throw new Error(`Invalid deployment-config: not valid YAML or JSON (${err.message})`);
+    }
+    if (parsed === undefined || parsed === null)
+        return undefined;
+    const result = deploymentConfigSchema.safeParse(parsed);
+    if (!result.success) {
+        const details = result.error.issues
+            .map(issue => {
+            if (issue.code === 'unrecognized_keys') {
+                return `unknown key(s) ${issue.keys.map(k => `'${k}'`).join(', ')}`;
+            }
+            return `${issue.path.join('.') || 'value'}: ${issue.message}`;
+        })
+            .join('; ');
+        throw new Error(`Invalid deployment-config: ${details}`);
+    }
+    const config = result.data;
+    if (config.Mode === 'EXPRESS' && config.DisableRollback === undefined) {
+        throw new Error('Invalid deployment-config: Mode EXPRESS disables rollback by default; set DisableRollback to true or false explicitly');
+    }
+    return Object.keys(config).length > 0 ? config : undefined;
+}
 const baseSchema = zod_1.z.object({
     mode: zod_1.z
         .enum(['create-and-execute', 'create-only', 'execute-only'])
@@ -79767,13 +79994,26 @@ const baseSchema = zod_1.z.object({
     name: zod_1.z.string().min(1, 'Stack name is required'),
     'http-proxy': zod_1.z.string().optional().transform(emptyToUndefined)
 });
-const createSchema = baseSchema.extend({
+const createSchema = baseSchema
+    .extend({
     mode: zod_1.z.enum(['create-and-execute', 'create-only']),
-    template: zod_1.z.string().min(1, 'Template is required for create modes'),
+    template: zod_1.z.string().optional().transform(emptyToUndefined),
+    'use-previous-template': zod_1.z
+        .union([zod_1.z.string(), zod_1.z.boolean()])
+        .optional()
+        .transform(utils_1.parseBoolean),
     capabilities: zod_1.z
         .string()
         .optional()
-        .transform(val => val ? val.split(',').map(cap => cap.trim()) : ['CAPABILITY_IAM']),
+        .transform(val => {
+        if (!val)
+            return ['CAPABILITY_IAM'];
+        // 'none' acknowledges no capabilities. Undefined omits the parameter,
+        // because CloudFormation rejects an empty Capabilities list.
+        if (val.trim().toLowerCase() === 'none')
+            return undefined;
+        return val.split(',').map(cap => cap.trim());
+    }),
     'parameter-overrides': zod_1.z.string().optional().transform(utils_1.parseParameters),
     'fail-on-empty-changeset': zod_1.z
         .union([zod_1.z.string(), zod_1.z.boolean()])
@@ -79814,12 +80054,30 @@ const createSchema = baseSchema.extend({
             return val;
         throw new Error(`Invalid deployment-mode: ${val}. Only 'REVERT_DRIFT' is supported.`);
     }),
+    'deployment-config': zod_1.z.string().optional().transform(parseDeploymentConfig),
+    'stack-policy': zod_1.z.string().optional().transform(emptyToUndefined),
     's3-bucket': zod_1.z.string().optional().transform(emptyToUndefined),
     's3-prefix': zod_1.z.string().optional().transform(emptyToUndefined),
     'execute-change-set-id': zod_1.z
         .string()
         .optional()
         .transform(val => val || undefined)
+})
+    .superRefine((val, ctx) => {
+    if (val['use-previous-template'] && val.template) {
+        ctx.addIssue({
+            code: zod_1.z.ZodIssueCode.custom,
+            path: ['use-previous-template'],
+            message: "'use-previous-template' cannot be used together with 'template'"
+        });
+    }
+    else if (!val['use-previous-template'] && !val.template) {
+        ctx.addIssue({
+            code: zod_1.z.ZodIssueCode.custom,
+            path: ['template'],
+            message: 'Template is required for create modes'
+        });
+    }
 });
 const executeSchema = baseSchema.extend({
     mode: zod_1.z.literal('execute-only'),
@@ -79829,6 +80087,7 @@ const executeSchema = baseSchema.extend({
     template: zod_1.z.string().optional().transform(emptyToUndefined),
     'parameter-overrides': zod_1.z.string().optional().transform(emptyToUndefined),
     'deployment-mode': zod_1.z.string().optional().transform(emptyToUndefined),
+    'deployment-config': zod_1.z.string().optional().transform(emptyToUndefined),
     capabilities: zod_1.z.string().optional().transform(emptyToUndefined),
     'fail-on-empty-changeset': zod_1.z.string().optional().transform(emptyToUndefined),
     'no-execute-changeset': zod_1.z.string().optional().transform(emptyToUndefined),
@@ -79855,6 +80114,7 @@ const deleteSchema = baseSchema.extend({
     'timeout-in-minutes': zod_1.z.string().optional().transform(utils_1.parseNumber)
 });
 function validateAndParseInputs(inputs) {
+    var _a;
     const mode = inputs.mode || 'create-and-execute';
     if (mode === 'delete') {
         return deleteSchema.parse(inputs);
@@ -79862,9 +80122,14 @@ function validateAndParseInputs(inputs) {
     else if (mode === 'execute-only') {
         return executeSchema.parse(inputs);
     }
-    else {
-        return createSchema.parse(inputs);
+    const parsed = createSchema.parse(inputs);
+    // disable-rollback defaults to false in action.yml, so 'unset' and 'false'
+    // look the same. It counts as set only when true.
+    if (((_a = parsed['deployment-config']) === null || _a === void 0 ? void 0 : _a.DisableRollback) === false &&
+        parsed['disable-rollback'] === true) {
+        throw new Error('Conflicting rollback settings: disable-rollback is true but deployment-config DisableRollback is false; remove one or make them match');
     }
+    return parsed;
 }
 
 
