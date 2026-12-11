@@ -516,7 +516,8 @@ function buildUpdateChangeSetParams(
     Tags: params.Tags,
     ChangeSetType: 'UPDATE',
     IncludeNestedStacks: params.IncludeNestedStacksChangeSet,
-    DeploymentMode: params.DeploymentMode // Only valid for UPDATE change sets
+    DeploymentMode: params.DeploymentMode, // Only valid for UPDATE change sets
+    UsePreviousTemplate: params.UsePreviousTemplate // Only valid for UPDATE change sets
   }
 }
 
@@ -542,6 +543,12 @@ export async function deployStack(
       { StackName: params.StackName }
     )
     stack = undefined
+  }
+
+  if (!stack && params.UsePreviousTemplate) {
+    throw new Error(
+      `Cannot use 'use-previous-template': stack ${params.StackName} does not exist`
+    )
   }
 
   if (!stack) {

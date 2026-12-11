@@ -724,6 +724,65 @@ describe('Deploy error scenarios', () => {
       expect(result.stackId).toBe('new-stack-id')
     })
 
+    it('sends UsePreviousTemplate when updating an existing stack', async () => {
+      mockCfnClient.on(DescribeStacksCommand).resolves({
+        Stacks: [
+          {
+            StackName: 'TestStack',
+            StackId: 'test-stack-id',
+            StackStatus: StackStatus.UPDATE_COMPLETE,
+            CreationTime: new Date()
+          }
+        ]
+      })
+      mockCfnClient.on(CreateChangeSetCommand).resolves({ Id: 'test-cs-id' })
+      mockCfnClient.on(DescribeChangeSetCommand).resolves({
+        Status: ChangeSetStatus.CREATE_COMPLETE,
+        Changes: [{ Type: 'Resource' }]
+      })
+      mockCfnClient.on(ExecuteChangeSetCommand).resolves({})
+
+      await deployStack(
+        cfn,
+        { StackName: 'TestStack', UsePreviousTemplate: true },
+        'test-cs',
+        false,
+        false,
+        false,
+        60
+      )
+
+      const input = mockCfnClient.commandCalls(CreateChangeSetCommand)[0]
+        .args[0].input
+      expect(input.ChangeSetType).toBe('UPDATE')
+      expect(input.UsePreviousTemplate).toBe(true)
+      expect(input.TemplateBody).toBeUndefined()
+    })
+
+    it('fails when UsePreviousTemplate is set and the stack does not exist', async () => {
+      const notFound = new CloudFormationServiceException({
+        name: 'ValidationError',
+        $fault: 'client',
+        $metadata: { httpStatusCode: 400 },
+        message: 'Stack with id TestStack does not exist'
+      })
+      notFound.name = 'ValidationError'
+      mockCfnClient.on(DescribeStacksCommand).rejects(notFound)
+
+      await expect(
+        deployStack(
+          cfn,
+          { StackName: 'TestStack', UsePreviousTemplate: true },
+          'test-cs',
+          false,
+          false,
+          false,
+          60
+        )
+      ).rejects.toThrow("Cannot use 'use-previous-template'")
+      expect(mockCfnClient.commandCalls(CreateChangeSetCommand)).toHaveLength(0)
+    })
+
     it('handles delete completing via ValidationError', async () => {
       const validationError = new CloudFormationServiceException({
         name: 'ValidationError',
