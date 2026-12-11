@@ -179,6 +179,25 @@ export async function withRetry<T>(
   }
 }
 
+// Treat any non-200 proxy CONNECT reply as a failed connection.
+export class StrictHttpsProxyAgent extends HttpsProxyAgent<string> {
+  async connect(
+    req: Parameters<HttpsProxyAgent<string>['connect']>[0],
+    opts: Parameters<HttpsProxyAgent<string>['connect']>[1]
+  ): ReturnType<HttpsProxyAgent<string>['connect']> {
+    let status: number | undefined
+    req.once('proxyConnect', (connect: { statusCode?: number }) => {
+      status = connect.statusCode
+    })
+    const socket = await super.connect(req, opts)
+    if (status !== 200) {
+      socket.destroy()
+      throw new Error(`Proxy CONNECT failed with HTTP ${status}`)
+    }
+    return socket
+  }
+}
+
 export function configureProxy(
   proxyServer: string | undefined
 ): HttpsProxyAgent<string> | undefined {
@@ -196,7 +215,7 @@ export function configureProxy(
     }
 
     if (proxyToSet) {
-      return new HttpsProxyAgent(proxyToSet)
+      return new StrictHttpsProxyAgent(proxyToSet)
     }
   }
 }

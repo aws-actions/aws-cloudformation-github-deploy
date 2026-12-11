@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file. See [standa
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-07
+
+### Bug Fixes
+
+- Fail proxy requests when the proxy CONNECT reply is not 200 (#220)
+- **Nested Stack Events**: Fixed event monitoring for nested stacks (#202)
+
+### Dependencies
+
+- Routine dependency updates (#222)
+- Bump undici from 6.24.1 to 6.28.0 (#204)
+- Bump js-yaml from 4.1.1 to 4.3.1 (#205, #206, #211)
+- Bump brace-expansion (#208, #215)
+- Bump fast-xml-builder from 1.1.5 to 1.2.0 (#200)
+- Bump dev dependencies: handlebars (#216), browserslist (#209), @humanfs/node (#207), baseline-browser-mapping (#210)
+
 ## [2.2.0] - 2026-04-27
 
 ### Features
