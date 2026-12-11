@@ -78104,8 +78104,8 @@ function buildCreateChangeSetParams(params, changeSetName) {
     return Object.assign({ ChangeSetName: changeSetName, StackName: params.StackName, TemplateBody: params.TemplateBody, TemplateURL: params.TemplateURL, Parameters: params.Parameters, Capabilities: params.Capabilities, ResourceTypes: params.ResourceTypes, RoleARN: params.RoleARN, RollbackConfiguration: params.RollbackConfiguration, NotificationARNs: params.NotificationARNs, Tags: params.Tags, ChangeSetType: 'CREATE', IncludeNestedStacks: params.IncludeNestedStacksChangeSet }, deploymentConfig(params));
 }
 function deploymentConfig(params) {
-    return params.DeploymentConfigMode
-        ? { DeploymentConfig: { Mode: params.DeploymentConfigMode } }
+    return params.DeploymentConfig
+        ? { DeploymentConfig: params.DeploymentConfig }
         : {};
 }
 function buildUpdateChangeSetParams(params, changeSetName) {
@@ -79376,7 +79376,7 @@ function run() {
                 'change-set-name': core.getInput('change-set-name', { required: false }),
                 'include-nested-stacks-change-set': core.getInput('include-nested-stacks-change-set', { required: false }),
                 'deployment-mode': core.getInput('deployment-mode', { required: false }),
-                'deployment-config-mode': core.getInput('deployment-config-mode', {
+                'deployment-config': core.getInput('deployment-config', {
                     required: false
                 }),
                 's3-bucket': core.getInput('s3-bucket', { required: false }),
@@ -79489,7 +79489,7 @@ function run() {
                 EnableTerminationProtection: inputs['termination-protection'],
                 IncludeNestedStacksChangeSet: inputs['include-nested-stacks-change-set'],
                 DeploymentMode: inputs['deployment-mode'],
-                DeploymentConfigMode: inputs['deployment-config-mode'],
+                DeploymentConfig: inputs['deployment-config'],
                 Parameters: inputs['parameter-overrides']
             };
             // Calculate maxWaitTime: use timeout-in-minutes if provided, otherwise default to 5h50m (safe for GitHub Actions 6h limit)
@@ -79828,16 +79828,83 @@ function configureProxy(proxyServer) {
 /***/ }),
 
 /***/ 4344:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.validateAndParseInputs = validateAndParseInputs;
 const zod_1 = __nccwpck_require__(924);
+const yaml = __importStar(__nccwpck_require__(4281));
+const client_cloudformation_1 = __nccwpck_require__(3805);
 const utils_1 = __nccwpck_require__(1798);
 // Helper transformers
 const emptyToUndefined = (val) => val && val.trim().length > 0 ? val : undefined;
+// One line per supported DeploymentConfig key. `satisfies` makes the compiler
+// reject keys that are not on the SDK's DeploymentConfig type.
+const deploymentConfigSchema = zod_1.z.strictObject({
+    Mode: zod_1.z.enum(Object.values(client_cloudformation_1.DeploymentConfigMode)).optional()
+});
+// Accepts YAML or JSON (JSON is valid YAML). Empty input means not set.
+function parseDeploymentConfig(val) {
+    if (!val || val.trim().length === 0)
+        return undefined;
+    let parsed;
+    try {
+        parsed = yaml.load(val);
+    }
+    catch (err) {
+        throw new Error(`Invalid deployment-config: not valid YAML or JSON (${err.message})`);
+    }
+    if (parsed === undefined || parsed === null)
+        return undefined;
+    const result = deploymentConfigSchema.safeParse(parsed);
+    if (!result.success) {
+        const details = result.error.issues
+            .map(issue => {
+            if (issue.code === 'unrecognized_keys') {
+                return `unknown key(s) ${issue.keys.map(k => `'${k}'`).join(', ')}`;
+            }
+            return `${issue.path.join('.') || 'value'}: ${issue.message}`;
+        })
+            .join('; ');
+        throw new Error(`Invalid deployment-config: ${details}`);
+    }
+    return Object.keys(result.data).length > 0 ? result.data : undefined;
+}
 const baseSchema = zod_1.z.object({
     mode: zod_1.z
         .enum(['create-and-execute', 'create-only', 'execute-only'])
@@ -79892,16 +79959,7 @@ const createSchema = baseSchema.extend({
             return val;
         throw new Error(`Invalid deployment-mode: ${val}. Only 'REVERT_DRIFT' is supported.`);
     }),
-    'deployment-config-mode': zod_1.z
-        .string()
-        .optional()
-        .transform(val => {
-        if (!val)
-            return undefined;
-        if (val === 'STANDARD' || val === 'EXPRESS')
-            return val;
-        throw new Error(`Invalid deployment-config-mode: ${val}. Must be 'STANDARD' or 'EXPRESS'.`);
-    }),
+    'deployment-config': zod_1.z.string().optional().transform(parseDeploymentConfig),
     's3-bucket': zod_1.z.string().optional().transform(emptyToUndefined),
     's3-prefix': zod_1.z.string().optional().transform(emptyToUndefined),
     'execute-change-set-id': zod_1.z
@@ -79917,7 +79975,7 @@ const executeSchema = baseSchema.extend({
     template: zod_1.z.string().optional().transform(emptyToUndefined),
     'parameter-overrides': zod_1.z.string().optional().transform(emptyToUndefined),
     'deployment-mode': zod_1.z.string().optional().transform(emptyToUndefined),
-    'deployment-config-mode': zod_1.z.string().optional().transform(emptyToUndefined),
+    'deployment-config': zod_1.z.string().optional().transform(emptyToUndefined),
     capabilities: zod_1.z.string().optional().transform(emptyToUndefined),
     'fail-on-empty-changeset': zod_1.z.string().optional().transform(emptyToUndefined),
     'no-execute-changeset': zod_1.z.string().optional().transform(emptyToUndefined),

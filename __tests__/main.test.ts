@@ -83,7 +83,7 @@ const createInputs = (overrides: Partial<Inputs> = {}): Inputs => ({
   'change-set-name': '',
   'include-nested-stacks-change-set': '0',
   'deployment-mode': '',
-  'deployment-config-mode': '',
+  'deployment-config': '',
   's3-bucket': '',
   's3-prefix': '',
   'execute-change-set-id': '',
@@ -1627,8 +1627,11 @@ describe('Deploy CloudFormation Stack', () => {
     expect(mockS3Client).toHaveReceivedCommandTimes(PutObjectCommand, 0)
   })
 
-  test('sends DeploymentConfig when deployment-config-mode is EXPRESS', async () => {
-    const inputs = createInputs({ 'deployment-config-mode': 'EXPRESS' })
+  test.each([
+    ['YAML', 'Mode: EXPRESS\n'],
+    ['JSON', '{"Mode":"EXPRESS"}']
+  ])('sends DeploymentConfig from %s deployment-config', async (_n, value) => {
+    const inputs = createInputs({ 'deployment-config': value })
     jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
       return inputs[name]
     })
@@ -1636,22 +1639,38 @@ describe('Deploy CloudFormation Stack', () => {
     await run()
 
     expect(core.setFailed).toHaveBeenCalledTimes(0)
-    expect(mockCfnClient).toHaveReceivedCommandWith(CreateChangeSetCommand, {
-      DeploymentConfig: { Mode: 'EXPRESS' }
-    })
+    expect(
+      mockCfnClient.commandCalls(CreateChangeSetCommand)[0].args[0].input
+    ).toMatchObject({ DeploymentConfig: { Mode: 'EXPRESS' } })
   })
 
-  test('omits DeploymentConfig when deployment-config-mode is empty', async () => {
-    await run()
+  test.each(['', '   ', '{}'])(
+    'omits DeploymentConfig when deployment-config is %j',
+    async value => {
+      const inputs = createInputs({ 'deployment-config': value })
+      jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
+        return inputs[name]
+      })
 
-    expect(core.setFailed).toHaveBeenCalledTimes(0)
-    const calls = mockCfnClient.commandCalls(CreateChangeSetCommand)
-    expect(calls.length).toBeGreaterThan(0)
-    expect(calls[0].args[0].input).not.toHaveProperty('DeploymentConfig')
-  })
+      await run()
 
-  test('fails on an invalid deployment-config-mode', async () => {
-    const inputs = createInputs({ 'deployment-config-mode': 'FAST' })
+      expect(core.setFailed).toHaveBeenCalledTimes(0)
+      const calls = mockCfnClient.commandCalls(CreateChangeSetCommand)
+      expect(calls.length).toBeGreaterThan(0)
+      expect(calls[0].args[0].input).not.toHaveProperty('DeploymentConfig')
+    }
+  )
+
+  test.each([
+    [
+      'Mode: EXPRESS\nFoo: bar',
+      "Invalid deployment-config: unknown key(s) 'Foo'"
+    ],
+    ['Mode: FAST', 'Invalid deployment-config: Mode:'],
+    ['Mode: [', 'Invalid deployment-config: not valid YAML or JSON'],
+    ['just text', 'Invalid deployment-config:']
+  ])('fails on invalid deployment-config %j', async (value, message) => {
+    const inputs = createInputs({ 'deployment-config': value })
     jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
       return inputs[name]
     })
@@ -1659,7 +1678,7 @@ describe('Deploy CloudFormation Stack', () => {
     await run()
 
     expect(core.setFailed).toHaveBeenCalledWith(
-      expect.stringContaining('Invalid deployment-config-mode: FAST')
+      expect.stringContaining(message)
     )
     expect(mockCfnClient).toHaveReceivedCommandTimes(CreateChangeSetCommand, 0)
   })

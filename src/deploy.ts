@@ -502,8 +502,8 @@ function buildCreateChangeSetParams(
 function deploymentConfig(
   params: CreateStackInputWithName
 ): Pick<CreateChangeSetInput, 'DeploymentConfig'> {
-  return params.DeploymentConfigMode
-    ? { DeploymentConfig: { Mode: params.DeploymentConfigMode } }
+  return params.DeploymentConfig
+    ? { DeploymentConfig: params.DeploymentConfig }
     : {}
 }
 

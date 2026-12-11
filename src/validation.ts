@@ -1,4 +1,9 @@
 import { z } from 'zod'
+import * as yaml from 'js-yaml'
+import {
+  DeploymentConfig,
+  DeploymentConfigMode
+} from '@aws-sdk/client-cloudformation'
 import {
   parseARNs,
   parseNumber,
@@ -10,6 +15,41 @@ import {
 // Helper transformers
 const emptyToUndefined = (val?: string) =>
   val && val.trim().length > 0 ? val : undefined
+
+// One line per supported DeploymentConfig key. `satisfies` makes the compiler
+// reject keys that are not on the SDK's DeploymentConfig type.
+const deploymentConfigSchema = z.strictObject({
+  Mode: z.enum(Object.values(DeploymentConfigMode)).optional()
+}) satisfies z.ZodType<DeploymentConfig>
+
+// Accepts YAML or JSON (JSON is valid YAML). Empty input means not set.
+function parseDeploymentConfig(val?: string): DeploymentConfig | undefined {
+  if (!val || val.trim().length === 0) return undefined
+
+  let parsed: unknown
+  try {
+    parsed = yaml.load(val)
+  } catch (err) {
+    throw new Error(
+      `Invalid deployment-config: not valid YAML or JSON (${(err as Error).message})`
+    )
+  }
+  if (parsed === undefined || parsed === null) return undefined
+
+  const result = deploymentConfigSchema.safeParse(parsed)
+  if (!result.success) {
+    const details = result.error.issues
+      .map(issue => {
+        if (issue.code === 'unrecognized_keys') {
+          return `unknown key(s) ${issue.keys.map(k => `'${k}'`).join(', ')}`
+        }
+        return `${issue.path.join('.') || 'value'}: ${issue.message}`
+      })
+      .join('; ')
+    throw new Error(`Invalid deployment-config: ${details}`)
+  }
+  return Object.keys(result.data).length > 0 ? result.data : undefined
+}
 
 const baseSchema = z.object({
   mode: z
@@ -68,16 +108,7 @@ const createSchema = baseSchema.extend({
         `Invalid deployment-mode: ${val}. Only 'REVERT_DRIFT' is supported.`
       )
     }),
-  'deployment-config-mode': z
-    .string()
-    .optional()
-    .transform(val => {
-      if (!val) return undefined
-      if (val === 'STANDARD' || val === 'EXPRESS') return val
-      throw new Error(
-        `Invalid deployment-config-mode: ${val}. Must be 'STANDARD' or 'EXPRESS'.`
-      )
-    }),
+  'deployment-config': z.string().optional().transform(parseDeploymentConfig),
   's3-bucket': z.string().optional().transform(emptyToUndefined),
   's3-prefix': z.string().optional().transform(emptyToUndefined),
   'execute-change-set-id': z
@@ -94,7 +125,7 @@ const executeSchema = baseSchema.extend({
   template: z.string().optional().transform(emptyToUndefined),
   'parameter-overrides': z.string().optional().transform(emptyToUndefined),
   'deployment-mode': z.string().optional().transform(emptyToUndefined),
-  'deployment-config-mode': z.string().optional().transform(emptyToUndefined),
+  'deployment-config': z.string().optional().transform(emptyToUndefined),
   capabilities: z.string().optional().transform(emptyToUndefined),
   'fail-on-empty-changeset': z.string().optional().transform(emptyToUndefined),
   'no-execute-changeset': z.string().optional().transform(emptyToUndefined),

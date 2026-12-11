@@ -79,7 +79,7 @@ Create change sets that can revert resource drift:
 
 ### Express Deployments
 
-Set `deployment-config-mode` to `EXPRESS` to complete stack operations when resource configuration is applied, without waiting for resources to become ready to serve traffic. Allowed values are `STANDARD` and `EXPRESS`. When empty, no value is sent and CloudFormation uses `STANDARD`.
+Set `deployment-config` to a YAML or JSON object that maps to the CloudFormation `DeploymentConfig` structure. Currently `Mode` is supported, with values `STANDARD` or `EXPRESS`. `EXPRESS` completes stack operations when resource configuration is applied, without waiting for resources to become ready to serve traffic. Unknown keys and invalid values fail the action. When empty, nothing is sent.
 
 ```yaml
 - name: Deploy with express mode
@@ -87,8 +87,11 @@ Set `deployment-config-mode` to `EXPRESS` to complete stack operations when reso
   with:
     name: MyStack
     template: myStack.yaml
-    deployment-config-mode: 'EXPRESS'
+    deployment-config: |
+      Mode: EXPRESS
 ```
+
+JSON also works: `deployment-config: '{"Mode":"EXPRESS"}'`.
 
 ### PR Review Workflow
 

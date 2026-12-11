@@ -5,6 +5,7 @@ import {
   CreateChangeSetCommandInput,
   CreateStackCommandInput,
   Capability,
+  DeploymentConfig,
   CloudFormationServiceException
 } from '@aws-sdk/client-cloudformation'
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
@@ -28,7 +29,7 @@ export type CreateStackInputWithName = CreateStackCommandInput & {
   StackName: string
   IncludeNestedStacksChangeSet?: boolean
   DeploymentMode?: 'REVERT_DRIFT'
-  DeploymentConfigMode?: 'STANDARD' | 'EXPRESS'
+  DeploymentConfig?: DeploymentConfig
 }
 
 export type CreateChangeSetInput = CreateChangeSetCommandInput
@@ -89,7 +90,7 @@ export async function run(): Promise<void> {
         { required: false }
       ),
       'deployment-mode': core.getInput('deployment-mode', { required: false }),
-      'deployment-config-mode': core.getInput('deployment-config-mode', {
+      'deployment-config': core.getInput('deployment-config', {
         required: false
       }),
       's3-bucket': core.getInput('s3-bucket', { required: false }),
@@ -230,7 +231,7 @@ export async function run(): Promise<void> {
       EnableTerminationProtection: inputs['termination-protection'],
       IncludeNestedStacksChangeSet: inputs['include-nested-stacks-change-set'],
       DeploymentMode: inputs['deployment-mode'],
-      DeploymentConfigMode: inputs['deployment-config-mode'],
+      DeploymentConfig: inputs['deployment-config'],
       Parameters: inputs['parameter-overrides']
     }
 

@@ -690,7 +690,7 @@ describe('Deploy error scenarios', () => {
           StackName: 'TestStack',
           TemplateBody: '{}',
           Capabilities: [],
-          DeploymentConfigMode: 'EXPRESS'
+          DeploymentConfig: { Mode: 'EXPRESS' }
         },
         'test-cs',
         false,
