@@ -22,6 +22,21 @@ export interface ChangeSetInfo {
   changesSummary: string
 }
 
+// DescribeStacks reports a missing stack as a ValidationError whose message says
+// the stack does not exist. Match on the message too, because the HTTP status
+// and error class are not always populated (proxies, SDK/runtime differences).
+function isStackNotFoundError(e: unknown): boolean {
+  if (!(e instanceof Error)) return false
+  if (
+    e instanceof CloudFormationServiceException &&
+    e.$metadata?.httpStatusCode === 400 &&
+    e.name === 'ValidationError'
+  ) {
+    return true
+  }
+  return /Stack .*does not exist/.test(e.message)
+}
+
 export async function waitUntilStackOperationComplete(
   params: {
     client: CloudFormationClient
@@ -117,11 +132,7 @@ async function waitUntilStackDeleteComplete(
       core.debug(`Stack delete in progress, waiting ${minDelay} seconds...`)
       await new Promise(resolve => setTimeout(resolve, minDelay * 1000))
     } catch (error) {
-      if (
-        error instanceof CloudFormationServiceException &&
-        error.$metadata.httpStatusCode === 400 &&
-        error.name === 'ValidationError'
-      ) {
+      if (isStackNotFoundError(error)) {
         return
       }
       throw error
@@ -470,11 +481,7 @@ async function getStack(
       `Stack ${stackNameOrId} not found, but CloudFormation did not throw an exception. This is an unexpected situation, has the SDK changed unexpectedly?`
     )
   } catch (e) {
-    if (
-      e instanceof CloudFormationServiceException &&
-      e.$metadata.httpStatusCode === 400 &&
-      e.name === 'ValidationError'
-    ) {
+    if (isStackNotFoundError(e)) {
       return undefined
     }
     throw e

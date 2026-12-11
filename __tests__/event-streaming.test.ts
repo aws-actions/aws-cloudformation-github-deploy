@@ -519,6 +519,45 @@ describe('EventPoller Implementation', () => {
       expect(eventPoller.getCurrentInterval()).toBe(1000)
     })
 
+    it('should stop paginating at events older than the deployment', async () => {
+      eventPoller.setDeploymentStartTime(new Date('2023-01-01T10:00:00Z'))
+
+      // Newest first: one event from this deployment, then the stack's history
+      mockClient.send
+        .mockResolvedValueOnce({
+          OperationEvents: [
+            {
+              EventId: 'current',
+              Timestamp: new Date('2023-01-01T10:00:05Z'),
+              LogicalResourceId: 'TestResource',
+              ResourceStatus: 'UPDATE_IN_PROGRESS'
+            },
+            {
+              EventId: 'previous-deployment',
+              Timestamp: new Date('2022-12-01T10:00:00Z'),
+              LogicalResourceId: 'TestResource',
+              ResourceStatus: 'UPDATE_COMPLETE'
+            }
+          ],
+          NextToken: 'older-history'
+        })
+        .mockResolvedValueOnce({
+          OperationEvents: [
+            {
+              EventId: 'ancient',
+              Timestamp: new Date('2022-01-01T10:00:00Z'),
+              LogicalResourceId: 'TestResource',
+              ResourceStatus: 'CREATE_COMPLETE'
+            }
+          ]
+        })
+
+      const events = await eventPoller.pollEvents()
+
+      expect(events.map(event => event.EventId)).toEqual(['current'])
+      expect(mockClient.send).toHaveBeenCalledTimes(1)
+    })
+
     it('should increase interval when no new events are found', async () => {
       mockClient.send.mockResolvedValue({ OperationEvents: [] })
 

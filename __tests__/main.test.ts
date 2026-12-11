@@ -1432,6 +1432,39 @@ describe('Deploy CloudFormation Stack', () => {
     )
   })
 
+  it('sends no capabilities when capabilities is none', async () => {
+    const inputs = createInputs({ capabilities: 'none' })
+    jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
+      return inputs[name]
+    })
+
+    mockCfnClient
+      .reset()
+      .on(DescribeStacksCommand)
+      .resolves({
+        Stacks: [
+          {
+            StackId: 'arn:aws:cloudformation:us-east-1:123456789012:stack/s/1',
+            StackName: 'MockStack',
+            CreationTime: new Date('2013-08-23T01:02:15.422Z'),
+            StackStatus: 'UPDATE_COMPLETE'
+          }
+        ]
+      })
+      .on(CreateChangeSetCommand)
+      .resolves({})
+      .on(ExecuteChangeSetCommand)
+      .resolves({})
+      .on(DescribeChangeSetCommand)
+      .resolves({ Status: ChangeSetStatus.CREATE_COMPLETE })
+
+    await run()
+    expect(core.setFailed).toHaveBeenCalledTimes(0)
+    const calls = mockCfnClient.commandCalls(CreateChangeSetCommand)
+    expect(calls).toHaveLength(1)
+    expect(calls[0].args[0].input.Capabilities).toBeUndefined()
+  })
+
   it('create-only mode creates change set without executing', async () => {
     jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
       const inputs = createInputs({
