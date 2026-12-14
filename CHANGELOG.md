@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file. See [standa
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-14
+
+### Features
+
+- **Express Mode**: Added `deployment-config` input, passed to CloudFormation as `DeploymentConfig` (`Mode`, `DisableRollback`) (#226)
+- **Use Previous Template**: Added `use-previous-template` input for updates without a `template` (#229, #182)
+- **Stack Policy**: Added `stack-policy` input, applied with `SetStackPolicy` (#230, #56)
+- **Delete Mode**: Added `mode: delete` to delete a stack and wait for completion (#231, #149)
+
+### Bug Fixes
+
+- `disable-rollback` is passed to `ExecuteChangeSet` again (#226)
+- A missing stack is detected correctly on first deploy (#227, #214)
+- `capabilities: none` sends no capabilities (#228, #134)
+- The first event poll no longer pages through the whole stack history (#219)
+- The summary no longer says the stack is up to date when stack events could not be read (#234, #233)
+
+### Other
+
+- Documented the IAM permissions required by optional inputs (#232)
+
 ## [2.3.0] - 2026-12-07
 
 ### Bug Fixes
