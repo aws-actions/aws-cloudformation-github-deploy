@@ -5,7 +5,7 @@ branding:
   color: "orange"
 inputs:
   mode:
-    description: "Operation mode: 'create-and-execute' (default), 'create-only', 'execute-only', or 'delete'. WARNING: 'delete' permanently deletes the stack named by 'name' and its resources. It does nothing if the stack does not exist, and fails if termination protection is enabled"
+    description: "Operation mode: 'create-and-execute' (default), 'create-only', 'execute-only', or 'delete'. WARNING: 'delete' permanently deletes the stack named by 'name' and its resources. It does nothing if the stack does not exist, and fails if termination protection is enabled. Requires cloudformation:DeleteStack"
     required: false
     default: "create-and-execute"
   name:
@@ -15,7 +15,7 @@ inputs:
     description: "The path or URL to the CloudFormation template. Required unless 'use-previous-template' is true"
     required: false
   stack-policy:
-    description: "A stack policy to apply to the stack after the change set is executed. Accepts a path to a JSON file, an S3 URL, or the policy JSON itself. Not applied in 'create-only' or 'execute-only' mode, or when 'no-execute-changeset' is true"
+    description: "A stack policy to apply to the stack after the change set is executed. Accepts a path to a JSON file, an S3 URL, or the policy JSON itself. Not applied in 'create-only' or 'execute-only' mode, or when 'no-execute-changeset' is true. Requires cloudformation:SetStackPolicy"
     required: false
   use-previous-template:
     description: "Reuse the template of the existing stack instead of providing one (default: false). Only valid when updating an existing stack, and cannot be combined with 'template'. Use it to change parameters or tags only"
@@ -51,7 +51,7 @@ inputs:
     description: "The comma-delimited list of Amazon SNS topic ARNs to publish stack related events"
     required: false
   role-arn:
-    description: "The Amazon Resource Name (ARN) of an AWS Identity and Access Management (IAM) role that AWS CloudFormation assumes to create the stack. AWS CloudFormation uses the role's credentials to make calls on your behalf. AWS CloudFormation always uses this role for all future operations on the stack. As long as users have permission to operate on the stack, AWS CloudFormation uses this role even if the users don't have permission to pass it. Ensure that the role grants least privilege. If you don't specify a value, AWS CloudFormation uses the role that was previously associated with the stack"
+    description: "The Amazon Resource Name (ARN) of an AWS Identity and Access Management (IAM) role that AWS CloudFormation assumes to create the stack. AWS CloudFormation uses the role's credentials to make calls on your behalf. AWS CloudFormation always uses this role for all future operations on the stack. As long as users have permission to operate on the stack, AWS CloudFormation uses this role even if the users don't have permission to pass it. Ensure that the role grants least privilege. If you don't specify a value, AWS CloudFormation uses the role that was previously associated with the stack. The caller needs iam:PassRole on this role"
     required: false
   tags:
     description: 'Key-value pairs to associate with this stack. This input should be JSON-formatted, for example [ { "Key": "string", "Value": "string" } ]'
@@ -74,7 +74,7 @@ inputs:
     description: "Execute an existing change set by ID or name instead of creating a new one. When provided, only 'name' (stack name) is required."
     required: false
   s3-bucket:
-    description: "The name of the S3 bucket where the template will be uploaded before creating the change set. When provided, the template file is uploaded to S3 and TemplateURL is used instead of TemplateBody, avoiding the 51,200 byte inline limit."
+    description: "The name of the S3 bucket where the template will be uploaded before creating the change set. When provided, the template file is uploaded to S3 and TemplateURL is used instead of TemplateBody, avoiding the 51,200 byte inline limit. Requires s3:PutObject on the bucket."
     required: false
   s3-prefix:
     description: "A prefix to use for the S3 object key when uploading the template. The final key will be '<s3-prefix>/<template-filename>'. Defaults to no prefix."

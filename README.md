@@ -75,7 +75,7 @@ This action supports four modes of operation for better change set management:
     name: MyStack
 ```
 
-The action waits for the deletion to finish and fails if it does not. If the stack does not exist, nothing happens and the step succeeds. If termination protection is enabled on the stack, the action fails without deleting it. Only `name` and `timeout-in-minutes` are used in this mode; other inputs are ignored.
+The action waits for the deletion to finish and fails if it does not. If the stack does not exist, nothing happens and the step succeeds. If termination protection is enabled on the stack, the action fails without deleting it. Only `name` and `timeout-in-minutes` are used in this mode; other inputs are ignored. Requires `cloudformation:DeleteStack`.
 
 ### Drift-Aware Change Sets
 
@@ -227,7 +227,7 @@ A few inputs are highlighted below. See [action.yml](action.yml) for the full do
 
 #### stack-policy (OPTIONAL)
 
-Applies a [stack policy](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/protect-stack-resources.html) to the stack with `SetStackPolicy` after the change set is executed. The value can be a path to a JSON file, an S3 URL, or the policy JSON itself. For a new stack, the policy is set after the stack is created, so it protects later updates. It is not applied in `create-only` or `execute-only` mode, or when `no-execute-changeset` is true.
+Applies a [stack policy](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/protect-stack-resources.html) to the stack with `SetStackPolicy` after the change set is executed. The value can be a path to a JSON file, an S3 URL, or the policy JSON itself. For a new stack, the policy is set after the stack is created, so it protects later updates. It is not applied in `create-only` or `execute-only` mode, or when `no-execute-changeset` is true. Requires `cloudformation:SetStackPolicy`.
 
 ```yaml
 - uses: aws-actions/aws-cloudformation-github-deploy@v2
@@ -304,16 +304,27 @@ This action requires the following minimum set of permissions:
         "cloudformation:CreateChangeSet",
         "cloudformation:DescribeChangeSet",
         "cloudformation:DeleteChangeSet",
-        "cloudformation:DeleteStack",
         "cloudformation:ExecuteChangeSet",
-        "cloudformation:DescribeEvents",
-        "cloudformation:SetStackPolicy"
+        "cloudformation:DescribeEvents"
       ],
       "Resource": "*"
     }
   ]
 }
 ```
+
+### Permissions for optional inputs
+
+The list above is what every deploy needs. Some inputs call other APIs. Add the actions below only for the inputs you use.
+
+| Input          | Extra IAM actions                       | When needed                                                |
+| -------------- | --------------------------------------- | ---------------------------------------------------------- |
+| `stack-policy` | `cloudformation:SetStackPolicy`         | When `stack-policy` is set. The call fails without it.     |
+| `mode: delete` | `cloudformation:DeleteStack`            | In `delete` mode.                                          |
+| `role-arn`     | `iam:PassRole` on that role             | When `role-arn` is set. The caller needs it, not the role. |
+| `s3-bucket`    | `s3:PutObject` on the bucket and prefix | When `s3-bucket` is set and `template` is a local file.    |
+
+`cloudformation:DeleteStack` is also used to remove a stack stuck in `ROLLBACK_COMPLETE` before it is recreated, in any mode.
 
 ### API Calls Made by This Action
 
