@@ -78748,6 +78748,8 @@ class EventMonitorImpl {
         this.eventCount = 0;
         this.errorCount = 0;
         this.summaryDisplayed = false;
+        // A zero event count only means "no changes" if the last poll could read events
+        this.lastPollFailed = false;
         this.config = config;
         // Initialize components
         const colorFormatter = new ColorFormatterImpl(config.enableColors);
@@ -78771,6 +78773,7 @@ class EventMonitorImpl {
             this.eventCount = 0;
             this.errorCount = 0;
             this.summaryDisplayed = false;
+            this.lastPollFailed = false;
             core.info(`Starting event monitoring for stack: ${this.config.stackName}`);
             // Start the polling loop with comprehensive error handling
             this.pollingPromise = this.pollLoop();
@@ -78836,6 +78839,7 @@ class EventMonitorImpl {
                 try {
                     // Poll for new events
                     const newEvents = yield this.poller.pollEvents();
+                    this.lastPollFailed = false;
                     if (newEvents.length > 0) {
                         // Display events immediately to meet 5-second requirement
                         yield this.displayEvents(newEvents);
@@ -78874,6 +78878,7 @@ class EventMonitorImpl {
                 }
                 catch (error) {
                     consecutiveErrors++;
+                    this.lastPollFailed = true;
                     // Handle polling errors gracefully with progressive backoff
                     // CloudFormation throttling uses error.name === 'Throttling'
                     if (error instanceof Error &&
@@ -78915,6 +78920,9 @@ class EventMonitorImpl {
             // Log final status
             if (consecutiveErrors >= maxConsecutiveErrors) {
                 core.warning('Event streaming stopped due to consecutive errors. Deployment continues normally.');
+            }
+            else if (this.eventCount === 0 && this.lastPollFailed) {
+                core.warning('Stack events could not be read, so this log does not show whether changes were applied. Check the stack status in CloudFormation.');
             }
             else if (this.eventCount === 0) {
                 core.info('✅ No deployment events - stack is already up to date');
@@ -78987,7 +78995,7 @@ class EventMonitorImpl {
                 finalStatus = 'DEPLOYMENT_FAILED';
             }
             else if (this.eventCount === 0) {
-                finalStatus = 'NO_CHANGES';
+                finalStatus = this.lastPollFailed ? 'EVENTS_UNAVAILABLE' : 'NO_CHANGES';
             }
             const summary = this.formatter.formatDeploymentSummary(this.config.stackName, finalStatus, this.eventCount, this.errorCount, duration);
             core.info(summary);

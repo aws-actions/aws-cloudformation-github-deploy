@@ -852,6 +852,74 @@ describe('Event Streaming Coverage Tests', () => {
       )
     }, 10000)
 
+    test('should not report no changes when event polling failed', async () => {
+      const denied = new Error(
+        'User is not authorized to perform: cloudformation:DescribeEvents'
+      )
+      denied.name = 'AccessDenied'
+      let monitor: EventMonitorImpl | undefined
+      const mockClient = {
+        send: jest
+          .fn()
+          .mockRejectedValueOnce(denied)
+          .mockImplementationOnce(async () => {
+            monitor?.stopMonitoring()
+            throw denied
+          })
+      }
+
+      monitor = new EventMonitorImpl({
+        stackName: 'test-stack',
+        client: mockClient as any,
+        enableColors: false,
+        pollIntervalMs: 10,
+        maxPollIntervalMs: 100
+      })
+      jest.spyOn(monitor as any, 'sleep').mockResolvedValue(undefined)
+
+      await monitor.startMonitoring()
+
+      const info = mockCoreInfo.mock.calls.map(call => String(call[0]))
+      expect(info.join('\n')).toContain('Final Status: EVENTS_UNAVAILABLE')
+      expect(info).not.toContain(
+        '✅ No deployment events - stack is already up to date'
+      )
+      expect(mockCoreWarning).toHaveBeenCalledWith(
+        expect.stringContaining('Stack events could not be read')
+      )
+    }, 10000)
+
+    test('should report no changes when a poll succeeds after a polling error', async () => {
+      let monitor: EventMonitorImpl | undefined
+      const mockClient = {
+        send: jest
+          .fn()
+          .mockRejectedValueOnce(new Error('socket hang up'))
+          .mockResolvedValueOnce({ OperationEvents: [] })
+          .mockImplementationOnce(async () => {
+            monitor?.stopMonitoring()
+            return { OperationEvents: [] }
+          })
+      }
+
+      monitor = new EventMonitorImpl({
+        stackName: 'test-stack',
+        client: mockClient as any,
+        enableColors: false,
+        pollIntervalMs: 10,
+        maxPollIntervalMs: 100
+      })
+      jest.spyOn(monitor as any, 'sleep').mockResolvedValue(undefined)
+
+      await monitor.startMonitoring()
+
+      const info = mockCoreInfo.mock.calls.map(call => String(call[0]))
+      expect(info.join('\n')).toContain('Final Status: NO_CHANGES')
+      expect(info).toContain(
+        '✅ No deployment events - stack is already up to date'
+      )
+    }, 10000)
+
     test('should handle throttling backoff calculation', async () => {
       const throttlingError = new Error('Rate exceeded')
       throttlingError.name = 'ThrottlingException'

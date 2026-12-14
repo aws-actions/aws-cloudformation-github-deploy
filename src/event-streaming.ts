@@ -857,6 +857,8 @@ export class EventMonitorImpl implements EventMonitor {
   private errorCount = 0
   private startTime?: Date
   private summaryDisplayed = false
+  // A zero event count only means "no changes" if the last poll could read events
+  private lastPollFailed = false
 
   constructor(config: EventMonitorConfig) {
     this.config = config
@@ -892,6 +894,7 @@ export class EventMonitorImpl implements EventMonitor {
     this.eventCount = 0
     this.errorCount = 0
     this.summaryDisplayed = false
+    this.lastPollFailed = false
 
     core.info(`Starting event monitoring for stack: ${this.config.stackName}`)
 
@@ -968,6 +971,7 @@ export class EventMonitorImpl implements EventMonitor {
       try {
         // Poll for new events
         const newEvents = await this.poller.pollEvents()
+        this.lastPollFailed = false
 
         if (newEvents.length > 0) {
           // Display events immediately to meet 5-second requirement
@@ -1012,6 +1016,7 @@ export class EventMonitorImpl implements EventMonitor {
         }
       } catch (error) {
         consecutiveErrors++
+        this.lastPollFailed = true
 
         // Handle polling errors gracefully with progressive backoff
         // CloudFormation throttling uses error.name === 'Throttling'
@@ -1074,6 +1079,10 @@ export class EventMonitorImpl implements EventMonitor {
     if (consecutiveErrors >= maxConsecutiveErrors) {
       core.warning(
         'Event streaming stopped due to consecutive errors. Deployment continues normally.'
+      )
+    } else if (this.eventCount === 0 && this.lastPollFailed) {
+      core.warning(
+        'Stack events could not be read, so this log does not show whether changes were applied. Check the stack status in CloudFormation.'
       )
     } else if (this.eventCount === 0) {
       core.info('✅ No deployment events - stack is already up to date')
@@ -1154,7 +1163,7 @@ export class EventMonitorImpl implements EventMonitor {
       if (this.errorCount > 0) {
         finalStatus = 'DEPLOYMENT_FAILED'
       } else if (this.eventCount === 0) {
-        finalStatus = 'NO_CHANGES'
+        finalStatus = this.lastPollFailed ? 'EVENTS_UNAVAILABLE' : 'NO_CHANGES'
       }
 
       const summary = (
