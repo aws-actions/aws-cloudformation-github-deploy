@@ -77897,8 +77897,9 @@ function waitUntilStackDeleteComplete(params, input) {
         throw new Error(`Timeout waiting for stack deletion after ${maxWaitTime} seconds`);
     });
 }
+const NO_WAIT_NOTE = 'no-wait is set: not waiting for the stack operation to finish. Failures after this point are not reported by this step; check the stack status in CloudFormation.';
 function deleteStack(cfn_1, stackName_1) {
-    return __awaiter(this, arguments, void 0, function* (cfn, stackName, maxWaitTime = 21000) {
+    return __awaiter(this, arguments, void 0, function* (cfn, stackName, maxWaitTime = 21000, noWait = false) {
         var _a, _b;
         const stack = yield getStack(cfn, stackName);
         if (!stack || stack.StackStatus === 'DELETE_COMPLETE') {
@@ -77910,6 +77911,10 @@ function deleteStack(cfn_1, stackName_1) {
         }
         core.info(`Deleting stack ${stackName}`);
         yield cfn.send(new client_cloudformation_1.DeleteStackCommand({ StackName: (_a = stack.StackId) !== null && _a !== void 0 ? _a : stackName }));
+        if (noWait) {
+            core.info(`Deletion of stack ${stackName} started. ${NO_WAIT_NOTE}`);
+            return;
+        }
         yield waitUntilStackDeleteComplete({ client: cfn, maxWaitTime, minDelay: 5 }, 
         // The stack ID keeps working after the stack is gone, the name does not
         { StackName: (_b = stack.StackId) !== null && _b !== void 0 ? _b : stackName });
@@ -77917,9 +77922,14 @@ function deleteStack(cfn_1, stackName_1) {
     });
 }
 function executeExistingChangeSet(cfn_1, stackName_1, changeSetId_1) {
-    return __awaiter(this, arguments, void 0, function* (cfn, stackName, changeSetId, maxWaitTime = 21000, disableRollback = false) {
+    return __awaiter(this, arguments, void 0, function* (cfn, stackName, changeSetId, maxWaitTime = 21000, disableRollback = false, noWait = false) {
         core.debug(`Executing existing change set: ${changeSetId}`);
         yield cfn.send(new client_cloudformation_1.ExecuteChangeSetCommand(Object.assign({ ChangeSetName: changeSetId, StackName: stackName }, (disableRollback ? { DisableRollback: true } : {}))));
+        if (noWait) {
+            core.info(`Execution of change set ${changeSetId} started. ${NO_WAIT_NOTE}`);
+            const stack = yield getStack(cfn, stackName);
+            return stack === null || stack === void 0 ? void 0 : stack.StackId;
+        }
         core.debug('Waiting for CloudFormation stack operation to complete');
         try {
             yield waitUntilStackOperationComplete({ client: cfn, maxWaitTime, minDelay: 10 }, { StackName: stackName });
@@ -78035,8 +78045,8 @@ function cleanupChangeSet(cfn, stack, params, failOnEmptyChangeSet, noDeleteFail
     });
 }
 function updateStack(cfn_1, stack_1, params_1, failOnEmptyChangeSet_1, noExecuteChangeSet_1, noDeleteFailedChangeSet_1) {
-    return __awaiter(this, arguments, void 0, function* (cfn, stack, params, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime = 21000, onChangeSetReady, disableRollback = false) {
-        var _a, _b, _c, _d;
+    return __awaiter(this, arguments, void 0, function* (cfn, stack, params, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime = 21000, onChangeSetReady, disableRollback = false, noWait = false) {
+        var _a, _b, _c, _d, _e, _f, _g;
         core.debug('Creating CloudFormation Change Set');
         const createResponse = yield cfn.send(new client_cloudformation_1.CreateChangeSetCommand(params));
         try {
@@ -78046,7 +78056,7 @@ function updateStack(cfn_1, stack_1, params_1, failOnEmptyChangeSet_1, noExecute
                 StackName: params.StackName
             });
         }
-        catch (_e) {
+        catch (_h) {
             core.debug('Change set creation waiter failed, getting change set info anyway');
             // Still try to get change set info even if waiter failed
             const changeSetInfo = yield getChangeSetInfo(cfn, params.ChangeSetName, params.StackName);
@@ -78059,12 +78069,21 @@ function updateStack(cfn_1, stack_1, params_1, failOnEmptyChangeSet_1, noExecute
             core.debug('Not executing the change set');
             return { stackId: stack.StackId, changeSetInfo };
         }
-        // Notify that changeset is ready (for event monitoring to start)
-        if (onChangeSetReady) {
+        // Notify that changeset is ready (for event monitoring to start). Not with
+        // no-wait: the step ends right after the execution starts.
+        if (onChangeSetReady && !noWait) {
             onChangeSetReady();
         }
         core.debug('Executing CloudFormation change set');
         yield cfn.send(new client_cloudformation_1.ExecuteChangeSetCommand(Object.assign({ ChangeSetName: params.ChangeSetName, StackName: params.StackName }, (disableRollback ? { DisableRollback: true } : {}))));
+        if (noWait) {
+            core.info(`Execution of change set ${params.ChangeSetName} started. ${NO_WAIT_NOTE}`);
+            // For a new stack, CreateChangeSet already returned its ID
+            return {
+                stackId: (_b = (_a = stack.StackId) !== null && _a !== void 0 ? _a : createResponse.StackId) !== null && _b !== void 0 ? _b : (_c = (yield getStack(cfn, params.StackName))) === null || _c === void 0 ? void 0 : _c.StackId,
+                changeSetInfo
+            };
+        }
         core.debug('Updating CloudFormation stack');
         try {
             yield waitUntilStackOperationComplete({
@@ -78086,14 +78105,14 @@ function updateStack(cfn_1, stack_1, params_1, failOnEmptyChangeSet_1, noExecute
             }
             // Get execution failure details using OperationId
             const stackResponse = yield cfn.send(new client_cloudformation_1.DescribeStacksCommand({ StackName: params.StackName }));
-            const executionOp = (_c = (_b = (_a = stackResponse.Stacks) === null || _a === void 0 ? void 0 : _a[0]) === null || _b === void 0 ? void 0 : _b.LastOperations) === null || _c === void 0 ? void 0 : _c.find(op => op.OperationType === 'UPDATE_STACK' ||
+            const executionOp = (_f = (_e = (_d = stackResponse.Stacks) === null || _d === void 0 ? void 0 : _d[0]) === null || _e === void 0 ? void 0 : _e.LastOperations) === null || _f === void 0 ? void 0 : _f.find(op => op.OperationType === 'UPDATE_STACK' ||
                 op.OperationType === 'CREATE_STACK');
             if (executionOp === null || executionOp === void 0 ? void 0 : executionOp.OperationId) {
                 const eventsResponse = yield cfn.send(new client_cloudformation_1.DescribeEventsCommand({
                     OperationId: executionOp.OperationId,
                     Filters: { FailedEvents: true }
                 }));
-                if ((_d = eventsResponse.OperationEvents) === null || _d === void 0 ? void 0 : _d.length) {
+                if ((_g = eventsResponse.OperationEvents) === null || _g === void 0 ? void 0 : _g.length) {
                     const failureEvent = eventsResponse.OperationEvents[0];
                     throw new Error(`Stack execution failed: ${failureEvent.ResourceStatusReason || failureEvent.ResourceStatus}`);
                 }
@@ -78137,7 +78156,7 @@ function buildUpdateChangeSetParams(params, changeSetName) {
     return Object.assign({ ChangeSetName: changeSetName, StackName: params.StackName, TemplateBody: params.TemplateBody, TemplateURL: params.TemplateURL, Parameters: params.Parameters, Capabilities: params.Capabilities, ResourceTypes: params.ResourceTypes, RoleARN: params.RoleARN, RollbackConfiguration: params.RollbackConfiguration, NotificationARNs: params.NotificationARNs, Tags: params.Tags, ChangeSetType: 'UPDATE', IncludeNestedStacks: params.IncludeNestedStacksChangeSet, DeploymentMode: params.DeploymentMode, UsePreviousTemplate: params.UsePreviousTemplate }, deploymentConfig(params));
 }
 function deployStack(cfn_1, params_1, changeSetName_1, failOnEmptyChangeSet_1, noExecuteChangeSet_1, noDeleteFailedChangeSet_1) {
-    return __awaiter(this, arguments, void 0, function* (cfn, params, changeSetName, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime = 21000, onChangeSetReady) {
+    return __awaiter(this, arguments, void 0, function* (cfn, params, changeSetName, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime = 21000, onChangeSetReady, noWait = false) {
         let stack = yield getStack(cfn, params.StackName);
         if ((stack === null || stack === void 0 ? void 0 : stack.StackStatus) === 'ROLLBACK_COMPLETE') {
             core.info(`Stack ${params.StackName} is in ROLLBACK_COMPLETE state. Deleting stack and recreating.`);
@@ -78151,11 +78170,11 @@ function deployStack(cfn_1, params_1, changeSetName_1, failOnEmptyChangeSet_1, n
         if (!stack) {
             core.debug(`Creating CloudFormation Stack via Change Set`);
             const createParams = buildCreateChangeSetParams(params, changeSetName);
-            return yield updateStack(cfn, { StackId: undefined }, createParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady, params.DisableRollback);
+            return yield updateStack(cfn, { StackId: undefined }, createParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady, params.DisableRollback, noWait);
         }
         core.debug(`Updating CloudFormation Stack via Change Set`);
         const updateParams = buildUpdateChangeSetParams(params, changeSetName);
-        return yield updateStack(cfn, stack, updateParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady, params.DisableRollback);
+        return yield updateStack(cfn, stack, updateParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady, params.DisableRollback, noWait);
     });
 }
 function setStackPolicy(cfn, stackName, policy) {
@@ -79438,7 +79457,8 @@ function run() {
                 's3-prefix': core.getInput('s3-prefix', { required: false }),
                 'execute-change-set-id': core.getInput('execute-change-set-id', {
                     required: false
-                })
+                }),
+                'no-wait': core.getInput('no-wait', { required: false })
             };
             // Validate and parse inputs
             const inputs = (0, validation_1.validateAndParseInputs)(rawInputs);
@@ -79455,7 +79475,7 @@ function run() {
             // Delete mode
             if (inputs.mode === 'delete') {
                 const timeoutMinutes = inputs['timeout-in-minutes'];
-                yield (0, deploy_1.deleteStack)(cfn, inputs.name, typeof timeoutMinutes === 'number' ? timeoutMinutes * 60 : undefined);
+                yield (0, deploy_1.deleteStack)(cfn, inputs.name, typeof timeoutMinutes === 'number' ? timeoutMinutes * 60 : undefined, inputs['no-wait']);
                 return;
             }
             // Execute existing change set mode
@@ -79466,30 +79486,35 @@ function run() {
                 const maxWaitTime = typeof timeoutMinutes === 'number'
                     ? timeoutMinutes * 60
                     : defaultMaxWaitTime;
-                // Start event monitoring for execute-only mode
+                const noWait = inputs['no-wait'];
+                // Start event monitoring for execute-only mode. Not with no-wait,
+                // because the step ends right after the execution starts.
                 let eventMonitor;
-                try {
-                    const eventConfig = {
-                        stackName: inputs.name,
-                        changeSetName: inputs['execute-change-set-id'],
-                        client: cfn,
-                        enableColors: true,
-                        pollIntervalMs: 2000,
-                        maxPollIntervalMs: 30000
-                    };
-                    eventMonitor = new event_streaming_1.EventMonitorImpl(eventConfig);
-                    eventMonitor.startMonitoring().catch(err => {
-                        core.warning(`Event streaming failed: ${err instanceof Error ? err.message : String(err)}`);
-                    });
-                    core.debug('Event streaming started for execute-only mode');
+                if (!noWait) {
+                    try {
+                        const eventConfig = {
+                            stackName: inputs.name,
+                            changeSetName: inputs['execute-change-set-id'],
+                            client: cfn,
+                            enableColors: true,
+                            pollIntervalMs: 2000,
+                            maxPollIntervalMs: 30000
+                        };
+                        eventMonitor = new event_streaming_1.EventMonitorImpl(eventConfig);
+                        eventMonitor.startMonitoring().catch(err => {
+                            core.warning(`Event streaming failed: ${err instanceof Error ? err.message : String(err)}`);
+                        });
+                        core.debug('Event streaming started for execute-only mode');
+                    }
+                    catch (error) {
+                        core.warning(`Failed to start event streaming: ${error instanceof Error ? error.message : String(error)}`);
+                    }
                 }
-                catch (error) {
-                    core.warning(`Failed to start event streaming: ${error instanceof Error ? error.message : String(error)}`);
-                }
                 try {
-                    const stackId = yield (0, deploy_1.executeExistingChangeSet)(cfn, inputs.name, inputs['execute-change-set-id'], maxWaitTime, (0, utils_1.parseBoolean)(inputs['disable-rollback']));
+                    const stackId = yield (0, deploy_1.executeExistingChangeSet)(cfn, inputs.name, inputs['execute-change-set-id'], maxWaitTime, (0, utils_1.parseBoolean)(inputs['disable-rollback']), noWait);
                     core.setOutput('stack-id', stackId || 'UNKNOWN');
-                    if (stackId) {
+                    // Stack outputs are not final until the operation finishes
+                    if (stackId && !noWait) {
                         const outputs = yield (0, deploy_1.getStackOutputs)(cfn, stackId);
                         for (const [key, value] of outputs) {
                             core.setOutput(key, value);
@@ -79564,6 +79589,7 @@ function run() {
                 ? timeoutMinutes * 60
                 : defaultMaxWaitTime;
             const changeSetName = inputs['change-set-name'] || `${params.StackName}-CS`;
+            const noWait = inputs['no-wait'];
             // Prepare event streaming configuration (but don't start yet)
             let eventMonitor;
             const eventConfig = {
@@ -79588,7 +79614,7 @@ function run() {
                     catch (error) {
                         core.warning(`Failed to start event streaming: ${error instanceof Error ? error.message : String(error)}`);
                     }
-                });
+                }, noWait);
                 core.setOutput('stack-id', result.stackId || params.StackName);
                 // CreateChangeSet has no stack policy field, so apply it once the stack
                 // operation has run.
@@ -79624,7 +79650,8 @@ function run() {
                     const markdown = (0, changeset_formatter_1.generateChangeSetMarkdown)(result.changeSetInfo.changesSummary);
                     core.setOutput('changes-markdown', markdown);
                 }
-                if (result.stackId) {
+                // Stack outputs are not final until the operation finishes
+                if (result.stackId && !noWait) {
                     const outputs = yield (0, deploy_1.getStackOutputs)(cfn, result.stackId);
                     for (const [key, value] of outputs) {
                         core.setOutput(key, value);
@@ -80000,7 +80027,11 @@ const baseSchema = zod_1.z.object({
         .enum(['create-and-execute', 'create-only', 'execute-only'])
         .default('create-and-execute'),
     name: zod_1.z.string().min(1, 'Stack name is required'),
-    'http-proxy': zod_1.z.string().optional().transform(emptyToUndefined)
+    'http-proxy': zod_1.z.string().optional().transform(emptyToUndefined),
+    'no-wait': zod_1.z
+        .union([zod_1.z.string(), zod_1.z.boolean()])
+        .optional()
+        .transform(utils_1.parseBoolean)
 });
 const createSchema = baseSchema
     .extend({
@@ -80085,6 +80116,22 @@ const createSchema = baseSchema
             path: ['template'],
             message: 'Template is required for create modes'
         });
+    }
+    if (val['no-wait']) {
+        if (val['no-execute-changeset'] || val.mode === 'create-only') {
+            ctx.addIssue({
+                code: zod_1.z.ZodIssueCode.custom,
+                path: ['no-wait'],
+                message: "'no-wait' only applies when the change set is executed; remove it, or 'no-execute-changeset' / mode 'create-only'"
+            });
+        }
+        if (val['stack-policy']) {
+            ctx.addIssue({
+                code: zod_1.z.ZodIssueCode.custom,
+                path: ['no-wait'],
+                message: "'no-wait' cannot be used with 'stack-policy', which is applied after the stack operation finishes"
+            });
+        }
     }
 });
 const executeSchema = baseSchema.extend({

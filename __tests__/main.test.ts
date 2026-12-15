@@ -19,6 +19,7 @@ import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
 import { mockClient } from 'aws-sdk-client-mock'
 import { FileHandle } from 'fs/promises'
 import 'aws-sdk-client-mock-jest'
+import { EventMonitorImpl } from '../src/event-streaming'
 
 jest.mock('@actions/core')
 jest.mock('fs', () => ({
@@ -1652,6 +1653,114 @@ describe('Deploy CloudFormation Stack', () => {
     })
     expect(mockCfnClient).not.toHaveReceivedCommand(CreateChangeSetCommand)
     expect(core.setOutput).toHaveBeenCalledWith('stack-id', mockStackId)
+  })
+
+  describe('no-wait', () => {
+    const inProgress = {
+      StackId: mockStackId,
+      StackName: 'MockStack',
+      StackStatus: StackStatus.UPDATE_IN_PROGRESS,
+      CreationTime: new Date(),
+      Outputs: [{ OutputKey: 'Url', OutputValue: 'old' }]
+    }
+    const useInputs = (overrides: Partial<Inputs>) => {
+      const inputs = createInputs({ 'no-wait': 'true', ...overrides })
+      jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
+        return inputs[name]
+      })
+    }
+
+    it('executes the change set and returns without waiting', async () => {
+      useInputs({})
+      mockCfnClient
+        .reset()
+        .on(DescribeStacksCommand)
+        .resolves({ Stacks: [inProgress] })
+        .on(CreateChangeSetCommand)
+        .resolves({ Id: 'cs-id' })
+        .on(DescribeChangeSetCommand)
+        .resolves({
+          Status: ChangeSetStatus.CREATE_COMPLETE,
+          ChangeSetId: 'cs-id',
+          ChangeSetName: 'MockStack-CS',
+          Changes: [{ Type: 'Resource' }]
+        })
+        .on(ExecuteChangeSetCommand)
+        .resolves({})
+
+      await run()
+
+      expect(core.setFailed).toHaveBeenCalledTimes(0)
+      expect(mockCfnClient).toHaveReceivedCommandTimes(
+        ExecuteChangeSetCommand,
+        1
+      )
+      // Only the lookup before the change set; nothing is polled after
+      expect(mockCfnClient).toHaveReceivedCommandTimes(DescribeStacksCommand, 1)
+      expect(core.setOutput).toHaveBeenCalledWith('stack-id', mockStackId)
+      expect(core.setOutput).toHaveBeenCalledWith('change-set-id', 'cs-id')
+      expect(core.setOutput).toHaveBeenCalledWith('has-changes', 'true')
+      expect(core.setOutput).not.toHaveBeenCalledWith('Url', 'old')
+      expect(core.info).toHaveBeenCalledWith(
+        expect.stringContaining('no-wait is set')
+      )
+      expect(EventMonitorImpl).not.toHaveBeenCalled()
+    })
+
+    it('executes an existing change set without waiting', async () => {
+      useInputs({
+        mode: 'execute-only',
+        'execute-change-set-id': 'cs-arn'
+      })
+      mockCfnClient
+        .reset()
+        .on(ExecuteChangeSetCommand)
+        .resolves({})
+        .on(DescribeStacksCommand)
+        .resolves({ Stacks: [inProgress] })
+
+      await run()
+
+      expect(core.setFailed).toHaveBeenCalledTimes(0)
+      expect(mockCfnClient).toHaveReceivedCommandTimes(DescribeStacksCommand, 1)
+      expect(core.setOutput).toHaveBeenCalledWith('stack-id', mockStackId)
+      expect(core.setOutput).not.toHaveBeenCalledWith('Url', 'old')
+      expect(EventMonitorImpl).not.toHaveBeenCalled()
+    })
+
+    it('starts a delete without waiting', async () => {
+      useInputs({ mode: 'delete', template: '' })
+      mockCfnClient
+        .reset()
+        .on(DescribeStacksCommand)
+        .resolves({
+          Stacks: [{ ...inProgress, StackStatus: StackStatus.CREATE_COMPLETE }]
+        })
+        .on(DeleteStackCommand)
+        .resolves({})
+
+      await run()
+
+      expect(core.setFailed).toHaveBeenCalledTimes(0)
+      expect(mockCfnClient).toHaveReceivedCommandTimes(DeleteStackCommand, 1)
+      expect(mockCfnClient).toHaveReceivedCommandTimes(DescribeStacksCommand, 1)
+    })
+
+    it.each([
+      [{ 'no-execute-changeset': '1' }, "'no-wait' only applies"],
+      [{ mode: 'create-only' }, "'no-wait' only applies"],
+      [{ 'stack-policy': 'policy.json' }, "cannot be used with 'stack-policy'"]
+    ])('fails for conflicting inputs %o', async (overrides, message) => {
+      useInputs(overrides)
+      mockCfnClient.reset()
+
+      await run()
+
+      expect(core.setFailed).toHaveBeenCalledWith(
+        expect.stringContaining(message)
+      )
+      expect(mockCfnClient).not.toHaveReceivedCommand(CreateChangeSetCommand)
+    })
   })
 
   it('create-only mode with empty change set', async () => {

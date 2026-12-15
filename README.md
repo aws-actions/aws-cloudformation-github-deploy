@@ -75,7 +75,7 @@ This action supports four modes of operation for better change set management:
     name: MyStack
 ```
 
-The action waits for the deletion to finish and fails if it does not. If the stack does not exist, nothing happens and the step succeeds. If termination protection is enabled on the stack, the action fails without deleting it. Only `name` and `timeout-in-minutes` are used in this mode; other inputs are ignored. Requires `cloudformation:DeleteStack`.
+The action waits for the deletion to finish and fails if it does not. If the stack does not exist, nothing happens and the step succeeds. If termination protection is enabled on the stack, the action fails without deleting it. Only `name`, `timeout-in-minutes` and `no-wait` are used in this mode; other inputs are ignored. Requires `cloudformation:DeleteStack`.
 
 ### Drift-Aware Change Sets
 
@@ -266,6 +266,25 @@ Override parameters using a local JSON file: `"file:///${{ github.workspace }}/p
     "ParameterValue": "myValue1"
   }
 ]
+```
+
+#### no-wait (OPTIONAL)
+
+Set `no-wait: true` to end the step as soon as CloudFormation accepts the change set execution, instead of waiting for the stack create or update to finish. This saves runner time on long deployments. It works in the default mode, in `execute-only` mode, and in `delete` mode (the step ends once the deletion has started).
+
+> **Warning:** With `no-wait`, a stack operation that fails or rolls back after it has started is not reported by this step, and the step still succeeds. Check the stack status in CloudFormation or in a later step.
+
+- `stack-id` and the change set outputs (`change-set-id`, `change-set-name`, `has-changes`, `changes-count`, `changes-summary`, `changes-markdown`) are set. Stack outputs are not, because they are not final yet.
+- Stack events are not streamed to the log.
+- The action fails at the start if `no-wait` is combined with `no-execute-changeset`, mode `create-only` (nothing is executed, so there is nothing to wait for), or `stack-policy` (it is applied after the stack operation finishes).
+- A stack in `ROLLBACK_COMPLETE` is still deleted and the action waits for that before it creates the stack again.
+
+```yaml
+- uses: aws-actions/aws-cloudformation-github-deploy@v2
+  with:
+    name: MyStack
+    template: myStack.yaml
+    no-wait: true
 ```
 
 #### capabilities (OPTIONAL)

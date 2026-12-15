@@ -70,6 +70,10 @@ inputs:
     description: "Creates a change set for the all nested stacks specified in the template. Defaults to '0' (will not include nested stacks)"
     required: false
     default: "0"
+  no-wait:
+    description: "Return as soon as CloudFormation accepts the change set execution (or, in 'delete' mode, the deletion) instead of waiting for the stack operation to finish (default: false). Failures after that point are not reported by this step. Stack outputs and event streaming are skipped. Cannot be combined with 'no-execute-changeset', mode 'create-only' or 'stack-policy'"
+    required: false
+    default: false
   execute-change-set-id:
     description: "Execute an existing change set by ID or name instead of creating a new one. When provided, only 'name' (stack name) is required."
     required: false
@@ -89,17 +93,17 @@ outputs:
   stack-id:
     description: "The id of the deployed stack. In addition, any outputs declared in the deployed CloudFormation stack will also be set as outputs for the action, e.g. if the stack has a stack output named 'foo', this action will also have an output named 'foo'."
   change-set-id:
-    description: "The id of the created change set (only when no-execute-changeset is true)"
+    description: "The id of the created change set (only when no-execute-changeset or no-wait is true)"
   change-set-name:
-    description: "The name of the created change set (only when no-execute-changeset is true)"
+    description: "The name of the created change set (only when no-execute-changeset or no-wait is true)"
   has-changes:
-    description: "Whether the change set contains any changes (only when no-execute-changeset is true)"
+    description: "Whether the change set contains any changes (only when no-execute-changeset or no-wait is true)"
   changes-count:
-    description: "Number of changes in the change set (only when no-execute-changeset is true)"
+    description: "Number of changes in the change set (only when no-execute-changeset or no-wait is true)"
   changes-summary:
-    description: "JSON summary of changes in the change set (only when no-execute-changeset is true)"
+    description: "JSON summary of changes in the change set (only when no-execute-changeset or no-wait is true)"
   changes-markdown:
-    description: "Markdown-formatted change set summary for PR comments (only when no-execute-changeset is true)"
+    description: "Markdown-formatted change set summary for PR comments (only when no-execute-changeset or no-wait is true)"
 runs:
   using: "node24"
   main: "dist/index.js"

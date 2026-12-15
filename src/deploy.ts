@@ -145,10 +145,14 @@ async function waitUntilStackDeleteComplete(
   )
 }
 
+const NO_WAIT_NOTE =
+  'no-wait is set: not waiting for the stack operation to finish. Failures after this point are not reported by this step; check the stack status in CloudFormation.'
+
 export async function deleteStack(
   cfn: CloudFormationClient,
   stackName: string,
-  maxWaitTime = 21000
+  maxWaitTime = 21000,
+  noWait = false
 ): Promise<void> {
   const stack = await getStack(cfn, stackName)
 
@@ -167,6 +171,10 @@ export async function deleteStack(
   await cfn.send(
     new DeleteStackCommand({ StackName: stack.StackId ?? stackName })
   )
+  if (noWait) {
+    core.info(`Deletion of stack ${stackName} started. ${NO_WAIT_NOTE}`)
+    return
+  }
   await waitUntilStackDeleteComplete(
     { client: cfn, maxWaitTime, minDelay: 5 },
     // The stack ID keeps working after the stack is gone, the name does not
@@ -180,7 +188,8 @@ export async function executeExistingChangeSet(
   stackName: string,
   changeSetId: string,
   maxWaitTime = 21000,
-  disableRollback = false
+  disableRollback = false,
+  noWait = false
 ): Promise<string | undefined> {
   core.debug(`Executing existing change set: ${changeSetId}`)
 
@@ -191,6 +200,12 @@ export async function executeExistingChangeSet(
       ...(disableRollback ? { DisableRollback: true } : {})
     })
   )
+
+  if (noWait) {
+    core.info(`Execution of change set ${changeSetId} started. ${NO_WAIT_NOTE}`)
+    const stack = await getStack(cfn, stackName)
+    return stack?.StackId
+  }
 
   core.debug('Waiting for CloudFormation stack operation to complete')
   try {
@@ -367,7 +382,8 @@ export async function updateStack(
   noDeleteFailedChangeSet: boolean,
   maxWaitTime = 21000,
   onChangeSetReady?: () => void,
-  disableRollback = false
+  disableRollback = false,
+  noWait = false
 ): Promise<{ stackId?: string; changeSetInfo?: ChangeSetInfo }> {
   core.debug('Creating CloudFormation Change Set')
   const createResponse = await cfn.send(new CreateChangeSetCommand(params))
@@ -417,8 +433,9 @@ export async function updateStack(
     return { stackId: stack.StackId, changeSetInfo }
   }
 
-  // Notify that changeset is ready (for event monitoring to start)
-  if (onChangeSetReady) {
+  // Notify that changeset is ready (for event monitoring to start). Not with
+  // no-wait: the step ends right after the execution starts.
+  if (onChangeSetReady && !noWait) {
     onChangeSetReady()
   }
 
@@ -431,6 +448,20 @@ export async function updateStack(
       ...(disableRollback ? { DisableRollback: true } : {})
     })
   )
+
+  if (noWait) {
+    core.info(
+      `Execution of change set ${params.ChangeSetName} started. ${NO_WAIT_NOTE}`
+    )
+    // For a new stack, CreateChangeSet already returned its ID
+    return {
+      stackId:
+        stack.StackId ??
+        createResponse.StackId ??
+        (await getStack(cfn, params.StackName!))?.StackId,
+      changeSetInfo
+    }
+  }
 
   core.debug('Updating CloudFormation stack')
   try {
@@ -582,7 +613,8 @@ export async function deployStack(
   noExecuteChangeSet: boolean,
   noDeleteFailedChangeSet: boolean,
   maxWaitTime = 21000,
-  onChangeSetReady?: () => void
+  onChangeSetReady?: () => void,
+  noWait = false
 ): Promise<{ stackId?: string; changeSetInfo?: ChangeSetInfo }> {
   let stack = await getStack(cfn, params.StackName)
 
@@ -622,7 +654,8 @@ export async function deployStack(
       noDeleteFailedChangeSet,
       maxWaitTime,
       onChangeSetReady,
-      params.DisableRollback
+      params.DisableRollback,
+      noWait
     )
   }
 
@@ -638,7 +671,8 @@ export async function deployStack(
     noDeleteFailedChangeSet,
     maxWaitTime,
     onChangeSetReady,
-    params.DisableRollback
+    params.DisableRollback,
+    noWait
   )
 }
 

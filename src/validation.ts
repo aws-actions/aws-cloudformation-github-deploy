@@ -63,7 +63,11 @@ const baseSchema = z.object({
     .enum(['create-and-execute', 'create-only', 'execute-only'])
     .default('create-and-execute'),
   name: z.string().min(1, 'Stack name is required'),
-  'http-proxy': z.string().optional().transform(emptyToUndefined)
+  'http-proxy': z.string().optional().transform(emptyToUndefined),
+  'no-wait': z
+    .union([z.string(), z.boolean()])
+    .optional()
+    .transform(parseBoolean)
 })
 
 const createSchema = baseSchema
@@ -147,6 +151,24 @@ const createSchema = baseSchema
         path: ['template'],
         message: 'Template is required for create modes'
       })
+    }
+    if (val['no-wait']) {
+      if (val['no-execute-changeset'] || val.mode === 'create-only') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['no-wait'],
+          message:
+            "'no-wait' only applies when the change set is executed; remove it, or 'no-execute-changeset' / mode 'create-only'"
+        })
+      }
+      if (val['stack-policy']) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['no-wait'],
+          message:
+            "'no-wait' cannot be used with 'stack-policy', which is applied after the stack operation finishes"
+        })
+      }
     }
   })
 
