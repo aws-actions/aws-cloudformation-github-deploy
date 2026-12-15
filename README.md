@@ -359,7 +359,7 @@ The action makes the following AWS CloudFormation API calls depending on the ope
 **Error Reporting (when change set creation fails):**
 
 - `DescribeEvents` - Retrieve detailed error information for validation failures
-- `DeleteChangeSet` - Clean up failed change sets (unless `no-delete-failed-changeset` is set)
+- `DeleteChangeSet` - Clean up failed change sets and change sets whose creation did not complete (unless `no-delete-failed-changeset` is set)
 
 **ROLLBACK_COMPLETE Recovery:**
 

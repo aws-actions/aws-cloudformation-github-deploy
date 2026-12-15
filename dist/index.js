@@ -77982,7 +77982,7 @@ function getChangeSetInfo(cfn, changeSetName, stackName) {
 }
 function cleanupChangeSet(cfn, stack, params, failOnEmptyChangeSet, noDeleteFailedChangeSet, changeSetId) {
     return __awaiter(this, void 0, void 0, function* () {
-        var _a, _b;
+        var _a, _b, _c;
         const knownErrorMessages = [
             `No updates are to be performed`,
             `The submitted information didn't contain changes`
@@ -78021,16 +78021,38 @@ function cleanupChangeSet(cfn, stack, params, failOnEmptyChangeSet, noDeleteFail
                 }
             }
             if (!noDeleteFailedChangeSet) {
-                cfn.send(new client_cloudformation_1.DeleteChangeSetCommand({
-                    ChangeSetName: params.ChangeSetName,
-                    StackName: params.StackName
-                }));
+                yield deleteChangeSet(cfn, params);
             }
             if (!failOnEmptyChangeSet &&
                 knownErrorMessages.some(err => { var _a; return (_a = changeSetStatus.StatusReason) === null || _a === void 0 ? void 0 : _a.includes(err); })) {
                 return stack.StackId;
             }
             throw new Error(failureReason);
+        }
+        // The waiter failed but the change set did not end in FAILED (for example it
+        // is still being created, or the waiter hit an error). Fail instead of
+        // reporting success for a change set that was never executed, and remove it
+        // so the next run can create a change set with the same name.
+        if (!noDeleteFailedChangeSet) {
+            yield deleteChangeSet(cfn, params);
+        }
+        throw new Error(`Change set ${params.ChangeSetName} was not executed: creation did not complete (status: ${(_c = changeSetStatus.Status) !== null && _c !== void 0 ? _c : 'UNKNOWN'}${changeSetStatus.StatusReason
+            ? `, reason: ${changeSetStatus.StatusReason}`
+            : ''})`);
+    });
+}
+// Best-effort delete: a failure here is logged and must not hide the result
+// of the deployment itself.
+function deleteChangeSet(cfn, params) {
+    return __awaiter(this, void 0, void 0, function* () {
+        try {
+            yield cfn.send(new client_cloudformation_1.DeleteChangeSetCommand({
+                ChangeSetName: params.ChangeSetName,
+                StackName: params.StackName
+            }));
+        }
+        catch (error) {
+            core.warning(`Failed to delete change set ${params.ChangeSetName}: ${error instanceof Error ? error.message : String(error)}`);
         }
     });
 }
@@ -78048,8 +78070,15 @@ function updateStack(cfn_1, stack_1, params_1, failOnEmptyChangeSet_1, noExecute
         }
         catch (_e) {
             core.debug('Change set creation waiter failed, getting change set info anyway');
-            // Still try to get change set info even if waiter failed
-            const changeSetInfo = yield getChangeSetInfo(cfn, params.ChangeSetName, params.StackName);
+            // Still try to get change set info even if waiter failed. A failure here
+            // must not skip the cleanup below.
+            let changeSetInfo;
+            try {
+                changeSetInfo = yield getChangeSetInfo(cfn, params.ChangeSetName, params.StackName);
+            }
+            catch (error) {
+                core.debug(`Failed to get change set info: ${error}`);
+            }
             const result = yield cleanupChangeSet(cfn, stack, params, failOnEmptyChangeSet, noDeleteFailedChangeSet, createResponse.Id);
             return { stackId: result, changeSetInfo };
         }
