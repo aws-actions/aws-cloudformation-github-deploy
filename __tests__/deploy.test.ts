@@ -5,6 +5,7 @@ import {
   DescribeChangeSetCommand,
   DescribeEventsCommand,
   CreateChangeSetCommand,
+  DeleteChangeSetCommand,
   DeleteStackCommand,
   ExecuteChangeSetCommand,
   StackStatus,
@@ -379,6 +380,145 @@ describe('Deploy error scenarios', () => {
       expect(core.info).toHaveBeenCalledWith(
         expect.stringContaining('Failed to get validation event details')
       )
+    })
+  })
+
+  describe('change set cleanup', () => {
+    const mockStack = {
+      StackId: 'test-stack-id',
+      StackName: 'TestStack',
+      StackStatus: StackStatus.CREATE_COMPLETE,
+      CreationTime: new Date()
+    }
+    const csParams = {
+      StackName: 'TestStack',
+      ChangeSetName: 'test-cs',
+      ChangeSetType: 'UPDATE' as const
+    }
+    const validationError = () =>
+      Object.assign(new Error('Throttled'), { name: 'ValidationError' })
+
+    it('waits for the failed change set to be deleted', async () => {
+      let deleted = false
+      mockCfnClient
+        .on(CreateChangeSetCommand)
+        .resolves({ Id: 'test-cs-id' })
+        .on(DescribeChangeSetCommand)
+        .resolves({ Status: ChangeSetStatus.FAILED, StatusReason: 'Bad' })
+        .on(DeleteChangeSetCommand)
+        .callsFake(async () => {
+          await Promise.resolve()
+          deleted = true
+          return {}
+        })
+
+      await expect(
+        updateStack(cfn, mockStack, csParams, true, false, false)
+      ).rejects.toThrow('Failed to create Change Set: Bad')
+      expect(deleted).toBe(true)
+      expect(
+        mockCfnClient.commandCalls(DeleteChangeSetCommand)[0].args[0].input
+      ).toEqual({ ChangeSetName: 'test-cs', StackName: 'TestStack' })
+    })
+
+    it('keeps the change set failure when the delete fails', async () => {
+      mockCfnClient
+        .on(CreateChangeSetCommand)
+        .resolves({ Id: 'test-cs-id' })
+        .on(DescribeChangeSetCommand)
+        .resolves({ Status: ChangeSetStatus.FAILED, StatusReason: 'Bad' })
+        .on(DeleteChangeSetCommand)
+        .rejects(new Error('Access denied'))
+
+      await expect(
+        updateStack(cfn, mockStack, csParams, true, false, false)
+      ).rejects.toThrow('Failed to create Change Set: Bad')
+      expect(core.warning).toHaveBeenCalledWith(
+        'Failed to delete change set test-cs: Access denied'
+      )
+    })
+
+    it('still succeeds on an empty change set when the delete fails', async () => {
+      mockCfnClient
+        .on(CreateChangeSetCommand)
+        .resolves({ Id: 'test-cs-id' })
+        .on(DescribeChangeSetCommand)
+        .resolves({
+          Status: ChangeSetStatus.FAILED,
+          StatusReason: "The submitted information didn't contain changes"
+        })
+        .on(DeleteChangeSetCommand)
+        .rejects(new Error('Access denied'))
+
+      const result = await updateStack(
+        cfn,
+        mockStack,
+        csParams,
+        false,
+        false,
+        false
+      )
+      expect(result.stackId).toBe('test-stack-id')
+      expect(core.warning).toHaveBeenCalledWith(
+        'Failed to delete change set test-cs: Access denied'
+      )
+    })
+
+    it('fails instead of succeeding when the waiter fails on a change set that did not fail', async () => {
+      mockCfnClient
+        .on(CreateChangeSetCommand)
+        .resolves({ Id: 'test-cs-id' })
+        .on(DescribeChangeSetCommand)
+        .rejectsOnce(validationError())
+        .resolves({ Status: ChangeSetStatus.CREATE_COMPLETE })
+        .on(DeleteChangeSetCommand)
+        .resolves({})
+
+      await expect(
+        updateStack(cfn, mockStack, csParams, true, false, false)
+      ).rejects.toThrow(
+        'Change set test-cs was not executed: creation did not complete (status: CREATE_COMPLETE)'
+      )
+      expect(mockCfnClient.commandCalls(ExecuteChangeSetCommand)).toHaveLength(
+        0
+      )
+      expect(mockCfnClient.commandCalls(DeleteChangeSetCommand)).toHaveLength(1)
+    })
+
+    it('keeps the unfinished change set when no-delete-failed-changeset is set', async () => {
+      mockCfnClient
+        .on(CreateChangeSetCommand)
+        .resolves({ Id: 'test-cs-id' })
+        .on(DescribeChangeSetCommand)
+        .rejectsOnce(validationError())
+        .resolves({
+          Status: ChangeSetStatus.CREATE_IN_PROGRESS,
+          StatusReason: 'Still going'
+        })
+
+      await expect(
+        updateStack(cfn, mockStack, csParams, true, false, true)
+      ).rejects.toThrow(
+        'creation did not complete (status: CREATE_IN_PROGRESS, reason: Still going)'
+      )
+      expect(mockCfnClient.commandCalls(DeleteChangeSetCommand)).toHaveLength(0)
+    })
+
+    it('still cleans up when reading the change set details fails', async () => {
+      mockCfnClient
+        .on(CreateChangeSetCommand)
+        .resolves({ Id: 'test-cs-id' })
+        .on(DescribeChangeSetCommand)
+        .rejectsOnce(validationError())
+        .rejectsOnce(new Error('Rate exceeded'))
+        .resolves({ Status: ChangeSetStatus.FAILED, StatusReason: 'Bad' })
+        .on(DeleteChangeSetCommand)
+        .resolves({})
+
+      await expect(
+        updateStack(cfn, mockStack, csParams, true, false, false)
+      ).rejects.toThrow('Failed to create Change Set: Bad')
+      expect(mockCfnClient.commandCalls(DeleteChangeSetCommand)).toHaveLength(1)
     })
   })
 

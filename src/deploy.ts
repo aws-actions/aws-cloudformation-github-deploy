@@ -337,12 +337,7 @@ export async function cleanupChangeSet(
     }
 
     if (!noDeleteFailedChangeSet) {
-      cfn.send(
-        new DeleteChangeSetCommand({
-          ChangeSetName: params.ChangeSetName,
-          StackName: params.StackName
-        })
-      )
+      await deleteChangeSet(cfn, params)
     }
 
     if (
@@ -355,6 +350,45 @@ export async function cleanupChangeSet(
     }
 
     throw new Error(failureReason)
+  }
+
+  // The waiter failed but the change set did not end in FAILED (for example it
+  // is still being created, or the waiter hit an error). Fail instead of
+  // reporting success for a change set that was never executed, and remove it
+  // so the next run can create a change set with the same name.
+  if (!noDeleteFailedChangeSet) {
+    await deleteChangeSet(cfn, params)
+  }
+  throw new Error(
+    `Change set ${params.ChangeSetName} was not executed: creation did not complete (status: ${
+      changeSetStatus.Status ?? 'UNKNOWN'
+    }${
+      changeSetStatus.StatusReason
+        ? `, reason: ${changeSetStatus.StatusReason}`
+        : ''
+    })`
+  )
+}
+
+// Best-effort delete: a failure here is logged and must not hide the result
+// of the deployment itself.
+async function deleteChangeSet(
+  cfn: CloudFormationClient,
+  params: CreateChangeSetInput
+): Promise<void> {
+  try {
+    await cfn.send(
+      new DeleteChangeSetCommand({
+        ChangeSetName: params.ChangeSetName,
+        StackName: params.StackName
+      })
+    )
+  } catch (error) {
+    core.warning(
+      `Failed to delete change set ${params.ChangeSetName}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    )
   }
 }
 
@@ -387,12 +421,18 @@ export async function updateStack(
       'Change set creation waiter failed, getting change set info anyway'
     )
 
-    // Still try to get change set info even if waiter failed
-    const changeSetInfo = await getChangeSetInfo(
-      cfn,
-      params.ChangeSetName!,
-      params.StackName!
-    )
+    // Still try to get change set info even if waiter failed. A failure here
+    // must not skip the cleanup below.
+    let changeSetInfo: ChangeSetInfo | undefined
+    try {
+      changeSetInfo = await getChangeSetInfo(
+        cfn,
+        params.ChangeSetName!,
+        params.StackName!
+      )
+    } catch (error) {
+      core.debug(`Failed to get change set info: ${error}`)
+    }
 
     const result = await cleanupChangeSet(
       cfn,
