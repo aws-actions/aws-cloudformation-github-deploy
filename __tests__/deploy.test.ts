@@ -8,6 +8,7 @@ import {
   DeleteChangeSetCommand,
   DeleteStackCommand,
   ExecuteChangeSetCommand,
+  GetTemplateSummaryCommand,
   StackStatus,
   ChangeSetStatus,
   Stack
@@ -1041,6 +1042,190 @@ describe('Deploy error scenarios', () => {
       expect(input.ChangeSetType).toBe('UPDATE')
       expect(input.UsePreviousTemplate).toBe(true)
       expect(input.TemplateBody).toBeUndefined()
+    })
+
+    describe('UsePreviousParameterValues', () => {
+      const existing = {
+        StackName: 'TestStack',
+        StackId: 'test-stack-id',
+        StackStatus: StackStatus.UPDATE_COMPLETE,
+        CreationTime: new Date(),
+        Parameters: [
+          { ParameterKey: 'Env', ParameterValue: 'prod' },
+          { ParameterKey: 'Size', ParameterValue: 'large' },
+          { ParameterKey: 'Removed', ParameterValue: 'x' }
+        ]
+      }
+
+      const mockChangeSet = () => {
+        mockCfnClient.on(CreateChangeSetCommand).resolves({ Id: 'test-cs-id' })
+        mockCfnClient.on(DescribeChangeSetCommand).resolves({
+          Status: ChangeSetStatus.CREATE_COMPLETE,
+          Changes: [{ Type: 'Resource' }]
+        })
+        mockCfnClient.on(ExecuteChangeSetCommand).resolves({})
+      }
+
+      const createInput = () =>
+        mockCfnClient.commandCalls(CreateChangeSetCommand)[0].args[0].input
+
+      it('keeps parameters that are in the template and the stack but not overridden', async () => {
+        mockCfnClient.on(DescribeStacksCommand).resolves({ Stacks: [existing] })
+        mockCfnClient.on(GetTemplateSummaryCommand).resolves({
+          Parameters: [
+            { ParameterKey: 'Env' },
+            { ParameterKey: 'Size' },
+            { ParameterKey: 'New' }
+          ]
+        })
+        mockChangeSet()
+
+        await deployStack(
+          cfn,
+          {
+            StackName: 'TestStack',
+            TemplateBody: 'body',
+            Parameters: [{ ParameterKey: 'Env', ParameterValue: 'dev' }],
+            UsePreviousParameterValues: true
+          },
+          'test-cs',
+          false,
+          false,
+          false,
+          60
+        )
+
+        expect(
+          mockCfnClient.commandCalls(GetTemplateSummaryCommand)[0].args[0].input
+        ).toEqual({ TemplateBody: 'body', TemplateURL: undefined })
+        expect(createInput().Parameters).toEqual([
+          { ParameterKey: 'Env', ParameterValue: 'dev' },
+          { ParameterKey: 'Size', UsePreviousValue: true }
+        ])
+        expect(core.info).toHaveBeenCalledWith(
+          'Keeping previous values for parameters: Size'
+        )
+      })
+
+      it('keeps all stack parameters when there are no overrides', async () => {
+        mockCfnClient.on(DescribeStacksCommand).resolves({ Stacks: [existing] })
+        mockCfnClient.on(GetTemplateSummaryCommand).resolves({
+          Parameters: [{ ParameterKey: 'Env' }, { ParameterKey: 'Size' }]
+        })
+        mockChangeSet()
+
+        await deployStack(
+          cfn,
+          {
+            StackName: 'TestStack',
+            TemplateURL: 'https://bucket.s3.amazonaws.com/t.yaml',
+            UsePreviousParameterValues: true
+          },
+          'test-cs',
+          false,
+          false,
+          false,
+          60
+        )
+
+        expect(createInput().Parameters).toEqual([
+          { ParameterKey: 'Env', UsePreviousValue: true },
+          { ParameterKey: 'Size', UsePreviousValue: true }
+        ])
+      })
+
+      it('uses the stack parameters with use-previous-template and skips GetTemplateSummary', async () => {
+        mockCfnClient.on(DescribeStacksCommand).resolves({ Stacks: [existing] })
+        mockChangeSet()
+
+        await deployStack(
+          cfn,
+          {
+            StackName: 'TestStack',
+            UsePreviousTemplate: true,
+            Parameters: [{ ParameterKey: 'Size', ParameterValue: 'small' }],
+            UsePreviousParameterValues: true
+          },
+          'test-cs',
+          false,
+          false,
+          false,
+          60
+        )
+
+        expect(
+          mockCfnClient.commandCalls(GetTemplateSummaryCommand)
+        ).toHaveLength(0)
+        expect(createInput().Parameters).toEqual([
+          { ParameterKey: 'Size', ParameterValue: 'small' },
+          { ParameterKey: 'Env', UsePreviousValue: true },
+          { ParameterKey: 'Removed', UsePreviousValue: true }
+        ])
+      })
+
+      it('sends no parameters when the template has none', async () => {
+        mockCfnClient
+          .on(DescribeStacksCommand)
+          .resolves({ Stacks: [{ ...existing, Parameters: undefined }] })
+        mockCfnClient.on(GetTemplateSummaryCommand).resolves({})
+        mockChangeSet()
+
+        await deployStack(
+          cfn,
+          {
+            StackName: 'TestStack',
+            TemplateBody: 'body',
+            UsePreviousParameterValues: true
+          },
+          'test-cs',
+          false,
+          false,
+          false,
+          60
+        )
+
+        expect(createInput().Parameters).toBeUndefined()
+      })
+
+      it('is ignored when the stack is created', async () => {
+        const notFound = new CloudFormationServiceException({
+          name: 'ValidationError',
+          $fault: 'client',
+          $metadata: { httpStatusCode: 400 },
+          message: 'Stack with id TestStack does not exist'
+        })
+        mockCfnClient
+          .on(DescribeStacksCommand)
+          .rejectsOnce(notFound)
+          .resolves({ Stacks: [existing] })
+        mockChangeSet()
+
+        await deployStack(
+          cfn,
+          {
+            StackName: 'TestStack',
+            TemplateBody: 'body',
+            Parameters: [{ ParameterKey: 'Env', ParameterValue: 'dev' }],
+            UsePreviousParameterValues: true
+          },
+          'test-cs',
+          false,
+          false,
+          false,
+          60
+        )
+
+        expect(
+          mockCfnClient.commandCalls(GetTemplateSummaryCommand)
+        ).toHaveLength(0)
+        expect(createInput().ChangeSetType).toBe('CREATE')
+        expect(createInput().Parameters).toEqual([
+          { ParameterKey: 'Env', ParameterValue: 'dev' }
+        ])
+        expect(core.info).toHaveBeenCalledWith(
+          expect.stringContaining('no previous parameter values to keep')
+        )
+      })
     })
 
     it('fails when UsePreviousTemplate is set and the stack does not exist', async () => {

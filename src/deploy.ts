@@ -11,6 +11,8 @@ import {
   DescribeStacksCommand,
   DescribeEventsCommand,
   SetStackPolicyCommand,
+  GetTemplateSummaryCommand,
+  Parameter,
   CloudFormationServiceException
 } from '@aws-sdk/client-cloudformation'
 import { CreateChangeSetInput, CreateStackInputWithName } from './main'
@@ -650,6 +652,11 @@ export async function deployStack(
   }
 
   if (!stack) {
+    if (params.UsePreviousParameterValues) {
+      core.info(
+        `Stack ${params.StackName} does not exist yet, so there are no previous parameter values to keep. Parameters not in parameter-overrides use the template defaults.`
+      )
+    }
     core.debug(`Creating CloudFormation Stack via Change Set`)
     const createParams = buildCreateChangeSetParams(params, changeSetName)
 
@@ -668,6 +675,13 @@ export async function deployStack(
 
   core.debug(`Updating CloudFormation Stack via Change Set`)
   const updateParams = buildUpdateChangeSetParams(params, changeSetName)
+  if (params.UsePreviousParameterValues) {
+    updateParams.Parameters = await withPreviousParameterValues(
+      cfn,
+      stack,
+      params
+    )
+  }
 
   return await updateStack(
     cfn,
@@ -680,6 +694,46 @@ export async function deployStack(
     onChangeSetReady,
     params.DisableRollback
   )
+}
+
+// Adds UsePreviousValue for every template parameter that the stack already
+// has and that parameter-overrides does not set. Parameters that are new in
+// the template are left out, so CloudFormation uses their default.
+async function withPreviousParameterValues(
+  cfn: CloudFormationClient,
+  stack: Stack,
+  params: CreateStackInputWithName
+): Promise<Parameter[] | undefined> {
+  const overrides = params.Parameters ?? []
+  const overridden = new Set(overrides.map(p => p.ParameterKey))
+  const stackKeys = new Set((stack.Parameters ?? []).map(p => p.ParameterKey))
+
+  let templateKeys: (string | undefined)[]
+  if (params.UsePreviousTemplate) {
+    // The template does not change, so its parameters are the stack's
+    templateKeys = [...stackKeys]
+  } else {
+    const summary = await cfn.send(
+      new GetTemplateSummaryCommand({
+        TemplateBody: params.TemplateBody,
+        TemplateURL: params.TemplateURL
+      })
+    )
+    templateKeys = (summary.Parameters ?? []).map(p => p.ParameterKey)
+  }
+
+  const kept = templateKeys.filter(
+    (key): key is string => !!key && !overridden.has(key) && stackKeys.has(key)
+  )
+  if (kept.length > 0) {
+    core.info(`Keeping previous values for parameters: ${kept.join(', ')}`)
+  }
+
+  const parameters = [
+    ...overrides,
+    ...kept.map(key => ({ ParameterKey: key, UsePreviousValue: true }))
+  ]
+  return parameters.length > 0 ? parameters : undefined
 }
 
 export async function setStackPolicy(

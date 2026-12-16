@@ -32,6 +32,7 @@ export type CreateStackInputWithName = CreateStackCommandInput & {
   IncludeNestedStacksChangeSet?: boolean
   DeploymentMode?: 'REVERT_DRIFT'
   UsePreviousTemplate?: boolean
+  UsePreviousParameterValues?: boolean
   DeploymentConfig?: DeploymentConfig
 }
 
@@ -62,6 +63,10 @@ export async function run(): Promise<void> {
       'use-previous-template': core.getInput('use-previous-template', {
         required: false
       }),
+      'use-previous-parameter-values': core.getInput(
+        'use-previous-parameter-values',
+        { required: false }
+      ),
       capabilities: core.getInput('capabilities', { required: false }),
       'parameter-overrides': core.getInput('parameter-overrides', {
         required: false
@@ -253,6 +258,8 @@ export async function run(): Promise<void> {
       IncludeNestedStacksChangeSet: inputs['include-nested-stacks-change-set'],
       DeploymentMode: inputs['deployment-mode'],
       UsePreviousTemplate: inputs['use-previous-template'] || undefined,
+      UsePreviousParameterValues:
+        inputs['use-previous-parameter-values'] || undefined,
       DeploymentConfig: inputs['deployment-config'],
       Parameters: inputs['parameter-overrides']
     }
