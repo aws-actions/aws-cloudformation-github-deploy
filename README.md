@@ -259,6 +259,19 @@ Override multiple parameters separated by commas: `"MyParam1=myValue1,MyParam2=m
 
 Override a comma delimited list: `"MyParam1=myValue1,MyParam1=myValue2"` or `MyParam1="myValue1,myValue2"`
 
+Override parameters with a YAML map, one `Name: value` per line. Use a block scalar (`|`) so the input stays a string. Numbers and booleans are sent as written (`1.10` stays `1.10`). A list is joined with commas, for `CommaDelimitedList` parameters. A nested map is rejected. Quote a value that contains `: ` or ` #`, or that comes from an expression whose value you do not control.
+
+```yaml
+parameter-overrides: |
+  BucketName: my-bucket-${{ inputs.region }}
+  RetentionInDays: 90
+  Subnets:
+    - subnet-1
+    - subnet-2
+```
+
+The input is read as a YAML map when it parses as one and no key contains `=`. Otherwise the `Name=value` format above is used.
+
 Override parameters using a local JSON file: `"file:///${{ github.workspace }}/parameters.json"` with a file named `parameters.json` at the root of the repository:
 
 ```json
@@ -268,6 +281,20 @@ Override parameters using a local JSON file: `"file:///${{ github.workspace }}/p
     "ParameterValue": "myValue1"
   }
 ]
+```
+
+#### tags (OPTIONAL)
+
+Tags for the stack, as a YAML map, a YAML list of `Key`/`Value` pairs, or the same as JSON. An input that cannot be parsed is ignored with a warning.
+
+```yaml
+tags: |
+  Owner: platform-team
+  Environment: production
+```
+
+```yaml
+tags: '[{"Key": "Owner", "Value": "platform-team"}]'
 ```
 
 #### use-previous-parameter-values (OPTIONAL)
