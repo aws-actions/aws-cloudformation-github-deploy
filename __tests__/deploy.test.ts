@@ -384,6 +384,77 @@ describe('Deploy error scenarios', () => {
     })
   })
 
+  describe('no-wait', () => {
+    it('returns the new stack ID from the change set after execution starts', async () => {
+      const onReady = jest.fn()
+      mockCfnClient
+        .on(CreateChangeSetCommand)
+        .resolves({ Id: 'cs-id', StackId: 'new-stack-id' })
+        .on(DescribeChangeSetCommand)
+        .resolves({
+          Status: ChangeSetStatus.CREATE_COMPLETE,
+          ChangeSetId: 'cs-id',
+          Changes: [{ Type: 'Resource' }]
+        })
+        .on(ExecuteChangeSetCommand)
+        .resolves({})
+
+      const result = await updateStack(
+        cfn,
+        { StackId: undefined } as Stack,
+        {
+          StackName: 'TestStack',
+          ChangeSetName: 'cs',
+          ChangeSetType: 'CREATE'
+        },
+        true,
+        false,
+        false,
+        60,
+        onReady,
+        false,
+        true
+      )
+
+      expect(result.stackId).toBe('new-stack-id')
+      expect(result.changeSetInfo?.hasChanges).toBe(true)
+      expect(onReady).not.toHaveBeenCalled()
+      expect(mockCfnClient.commandCalls(DescribeStacksCommand)).toHaveLength(0)
+      expect(mockCfnClient.commandCalls(ExecuteChangeSetCommand)).toHaveLength(
+        1
+      )
+    })
+
+    it('executes an existing change set without waiting', async () => {
+      mockCfnClient
+        .on(ExecuteChangeSetCommand)
+        .resolves({})
+        .on(DescribeStacksCommand)
+        .resolves({
+          Stacks: [
+            {
+              StackName: 'TestStack',
+              StackId: 'test-stack-id',
+              StackStatus: StackStatus.UPDATE_IN_PROGRESS,
+              CreationTime: new Date()
+            }
+          ]
+        })
+
+      const stackId = await executeExistingChangeSet(
+        cfn,
+        'TestStack',
+        'cs-arn',
+        60,
+        false,
+        true
+      )
+
+      expect(stackId).toBe('test-stack-id')
+      expect(mockCfnClient.commandCalls(DescribeStacksCommand)).toHaveLength(1)
+    })
+  })
+
   describe('change set cleanup', () => {
     const mockStack = {
       StackId: 'test-stack-id',
@@ -761,6 +832,19 @@ describe('Deploy error scenarios', () => {
         mockCfnClient.commandCalls(DeleteStackCommand)[0].args[0].input
           .StackName
       ).toBe('test-stack-id')
+    })
+
+    it('returns after DeleteStack with no-wait', async () => {
+      mockCfnClient.on(DescribeStacksCommand).resolves({ Stacks: [existing()] })
+      mockCfnClient.on(DeleteStackCommand).resolves({})
+
+      await deleteStack(cfn, 'TestStack', 60, true)
+
+      expect(mockCfnClient.commandCalls(DeleteStackCommand)).toHaveLength(1)
+      expect(mockCfnClient.commandCalls(DescribeStacksCommand)).toHaveLength(1)
+      expect(core.info).toHaveBeenCalledWith(
+        expect.stringContaining('no-wait is set')
+      )
     })
 
     it('fails when the deletion fails', async () => {

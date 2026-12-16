@@ -109,7 +109,8 @@ export async function run(): Promise<void> {
       's3-prefix': core.getInput('s3-prefix', { required: false }),
       'execute-change-set-id': core.getInput('execute-change-set-id', {
         required: false
-      })
+      }),
+      'no-wait': core.getInput('no-wait', { required: false })
     }
 
     // Validate and parse inputs
@@ -136,7 +137,8 @@ export async function run(): Promise<void> {
       await deleteStack(
         cfn,
         inputs.name,
-        typeof timeoutMinutes === 'number' ? timeoutMinutes * 60 : undefined
+        typeof timeoutMinutes === 'number' ? timeoutMinutes * 60 : undefined,
+        inputs['no-wait']
       )
       return
     }
@@ -151,32 +153,37 @@ export async function run(): Promise<void> {
           ? timeoutMinutes * 60
           : defaultMaxWaitTime
 
-      // Start event monitoring for execute-only mode
+      const noWait = inputs['no-wait']
+
+      // Start event monitoring for execute-only mode. Not with no-wait,
+      // because the step ends right after the execution starts.
       let eventMonitor: EventMonitorImpl | undefined
-      try {
-        const eventConfig: EventMonitorConfig = {
-          stackName: inputs.name,
-          changeSetName: inputs['execute-change-set-id']!,
-          client: cfn,
-          enableColors: true,
-          pollIntervalMs: 2000,
-          maxPollIntervalMs: 30000
-        }
-        eventMonitor = new EventMonitorImpl(eventConfig)
-        eventMonitor.startMonitoring().catch(err => {
+      if (!noWait) {
+        try {
+          const eventConfig: EventMonitorConfig = {
+            stackName: inputs.name,
+            changeSetName: inputs['execute-change-set-id']!,
+            client: cfn,
+            enableColors: true,
+            pollIntervalMs: 2000,
+            maxPollIntervalMs: 30000
+          }
+          eventMonitor = new EventMonitorImpl(eventConfig)
+          eventMonitor.startMonitoring().catch(err => {
+            core.warning(
+              `Event streaming failed: ${
+                err instanceof Error ? err.message : String(err)
+              }`
+            )
+          })
+          core.debug('Event streaming started for execute-only mode')
+        } catch (error) {
           core.warning(
-            `Event streaming failed: ${
-              err instanceof Error ? err.message : String(err)
+            `Failed to start event streaming: ${
+              error instanceof Error ? error.message : String(error)
             }`
           )
-        })
-        core.debug('Event streaming started for execute-only mode')
-      } catch (error) {
-        core.warning(
-          `Failed to start event streaming: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        )
+        }
       }
 
       try {
@@ -185,11 +192,13 @@ export async function run(): Promise<void> {
           inputs.name,
           inputs['execute-change-set-id']!,
           maxWaitTime,
-          parseBoolean(inputs['disable-rollback'])
+          parseBoolean(inputs['disable-rollback']),
+          noWait
         )
         core.setOutput('stack-id', stackId || 'UNKNOWN')
 
-        if (stackId) {
+        // Stack outputs are not final until the operation finishes
+        if (stackId && !noWait) {
           const outputs = await getStackOutputs(cfn, stackId)
           for (const [key, value] of outputs) {
             core.setOutput(key, value)
@@ -273,6 +282,7 @@ export async function run(): Promise<void> {
         : defaultMaxWaitTime
 
     const changeSetName = inputs['change-set-name'] || `${params.StackName}-CS`
+    const noWait = inputs['no-wait']
 
     // Prepare event streaming configuration (but don't start yet)
     let eventMonitor: EventMonitorImpl | undefined
@@ -313,7 +323,8 @@ export async function run(): Promise<void> {
               }`
             )
           }
-        }
+        },
+        noWait
       )
 
       core.setOutput('stack-id', result.stackId || params.StackName)
@@ -369,7 +380,8 @@ export async function run(): Promise<void> {
         core.setOutput('changes-markdown', markdown)
       }
 
-      if (result.stackId) {
+      // Stack outputs are not final until the operation finishes
+      if (result.stackId && !noWait) {
         const outputs = await getStackOutputs(cfn, result.stackId)
         for (const [key, value] of outputs) {
           core.setOutput(key, value)
