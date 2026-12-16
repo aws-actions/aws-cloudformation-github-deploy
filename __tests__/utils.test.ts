@@ -10,6 +10,7 @@ import * as path from 'path'
 import * as http from 'http'
 import * as https from 'https'
 import { AddressInfo } from 'net'
+import * as core from '@actions/core'
 
 const oldEnv = process.env
 
@@ -77,8 +78,12 @@ Key2: Value2
     Key1: 'Value1
     Key2: Value2
     `
+    const warning = jest.spyOn(core, 'warning').mockImplementation(() => {})
     const result = parseTags(invalidYaml)
     expect(result).toBeUndefined()
+    expect(warning).toHaveBeenCalledWith(
+      expect.stringContaining('Ignoring tags: not valid YAML or JSON')
+    )
   })
 })
 
@@ -199,6 +204,105 @@ describe('Parse Parameters', () => {
     const filename =
       'file://' + path.join(__dirname, 'params-invalid.test.json')
     expect(() => parseParameters(filename)).toThrow()
+  })
+
+  test('still rejects a non-file URL', () => {
+    expect(() => parseParameters('https://example.com/params.json')).toThrow(
+      'The URL must be of scheme file'
+    )
+  })
+
+  describe('YAML map', () => {
+    test('parses a multi-line map and keeps values as written', () => {
+      const json = parseParameters(`
+BucketName: "my-bucket-us-east-1"
+RetentionInDays: 90
+Ratio: 1.10
+Enabled: true
+SSMParameter: '/Bucket/DeploymentBucket'
+Url: https://example.com/a?b=c
+`)
+      expect(json).toEqual([
+        { ParameterKey: 'BucketName', ParameterValue: 'my-bucket-us-east-1' },
+        { ParameterKey: 'RetentionInDays', ParameterValue: '90' },
+        { ParameterKey: 'Ratio', ParameterValue: '1.10' },
+        { ParameterKey: 'Enabled', ParameterValue: 'true' },
+        {
+          ParameterKey: 'SSMParameter',
+          ParameterValue: '/Bucket/DeploymentBucket'
+        },
+        { ParameterKey: 'Url', ParameterValue: 'https://example.com/a?b=c' }
+      ])
+    })
+
+    test('joins a list with commas', () => {
+      const json = parseParameters(`
+Roles:
+  - Role1
+  - 'Role2'
+Subnets: [subnet-1, subnet-2]
+`)
+      expect(json).toEqual([
+        { ParameterKey: 'Roles', ParameterValue: 'Role1,Role2' },
+        { ParameterKey: 'Subnets', ParameterValue: 'subnet-1,subnet-2' }
+      ])
+    })
+
+    test('treats an empty value as an empty string', () => {
+      expect(parseParameters('Name: ""\nOther:')).toEqual([
+        { ParameterKey: 'Name', ParameterValue: '' },
+        { ParameterKey: 'Other', ParameterValue: '' }
+      ])
+    })
+
+    test('parses a single-line map and a JSON object', () => {
+      expect(parseParameters('Env: prod')).toEqual([
+        { ParameterKey: 'Env', ParameterValue: 'prod' }
+      ])
+      expect(parseParameters('{"Env": "prod", "Size": 2}')).toEqual([
+        { ParameterKey: 'Env', ParameterValue: 'prod' },
+        { ParameterKey: 'Size', ParameterValue: '2' }
+      ])
+    })
+
+    test('returns undefined for an empty map', () => {
+      expect(parseParameters('{}')).toBeUndefined()
+    })
+
+    test('keeps Key=Value values that contain a colon', () => {
+      expect(parseParameters('Desc=a: b,Url=https://x.com')).toEqual([
+        { ParameterKey: 'Desc', ParameterValue: 'a: b' },
+        { ParameterKey: 'Url', ParameterValue: 'https://x.com' }
+      ])
+    })
+
+    test('keeps the multi-line Key=Value format', () => {
+      expect(parseParameters('MyParam1=a,\nMyParam2=b')).toEqual([
+        { ParameterKey: 'MyParam1', ParameterValue: 'a' },
+        { ParameterKey: 'MyParam2', ParameterValue: 'b' }
+      ])
+    })
+
+    test('rejects a nested map value', () => {
+      expect(() => parseParameters('Config:\n  a: 1')).toThrow(
+        'Invalid parameter-overrides: the value of Config must be a string, number, boolean or a list of them'
+      )
+    })
+
+    test('rejects a YAML list of maps', () => {
+      expect(() => parseParameters('- Env: prod\n- Size: 2')).toThrow(
+        'a YAML value must be a map of name: value, not a list'
+      )
+    })
+
+    test('reports invalid YAML that starts like a map', () => {
+      expect(() => parseParameters("Env: 'prod\nSize: 2")).toThrow(
+        'Invalid parameter-overrides: not valid YAML'
+      )
+      expect(() => parseParameters('Env: a\nEnv: b')).toThrow(
+        'Invalid parameter-overrides: not valid YAML'
+      )
+    })
   })
 })
 

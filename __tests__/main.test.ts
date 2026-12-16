@@ -13,7 +13,8 @@ import {
   ExecuteChangeSetCommand,
   DescribeStacksCommand,
   DeleteStackCommand,
-  SetStackPolicyCommand
+  SetStackPolicyCommand,
+  GetTemplateSummaryCommand
 } from '@aws-sdk/client-cloudformation'
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
 import { mockClient } from 'aws-sdk-client-mock'
@@ -210,6 +211,64 @@ describe('Deploy CloudFormation Stack', () => {
       1,
       'stack-id',
       'arn:aws:cloudformation:us-east-1:123456789012:stack/myteststack/466df9e0-0dff-08e3-8e2f-5088487c4896'
+    )
+  })
+
+  test('keeps previous parameter values when use-previous-parameter-values is true', async () => {
+    const inputs = createInputs({ 'use-previous-parameter-values': 'true' })
+    jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
+      return inputs[name]
+    })
+    const existing = {
+      StackId: mockStackId,
+      StackName: 'MockStack',
+      StackStatus: StackStatus.UPDATE_COMPLETE,
+      CreationTime: new Date('2013-08-23T01:02:15.422Z'),
+      Parameters: [
+        { ParameterKey: 'AdminEmail', ParameterValue: 'old@example.com' },
+        { ParameterKey: 'InstanceType', ParameterValue: 't3.large' }
+      ]
+    }
+    mockCfnClient
+      .reset()
+      .on(DescribeStacksCommand)
+      .resolves({ Stacks: [existing] })
+      .on(GetTemplateSummaryCommand)
+      .resolves({
+        Parameters: [
+          { ParameterKey: 'AdminEmail' },
+          { ParameterKey: 'InstanceType' }
+        ]
+      })
+      .on(CreateChangeSetCommand)
+      .resolves({ Id: 'cs-id' })
+      .on(DescribeChangeSetCommand)
+      .resolves({ Status: ChangeSetStatus.CREATE_COMPLETE })
+      .on(ExecuteChangeSetCommand)
+      .resolves({})
+
+    await run()
+
+    expect(core.setFailed).toHaveBeenCalledTimes(0)
+    expect(mockCfnClient).toHaveReceivedCommandWith(CreateChangeSetCommand, {
+      ChangeSetType: 'UPDATE',
+      Parameters: [
+        {
+          ParameterKey: 'AdminEmail',
+          ParameterValue: 'no-reply@amazon.com'
+        },
+        { ParameterKey: 'InstanceType', UsePreviousValue: true }
+      ]
+    })
+  })
+
+  test('does not call GetTemplateSummary by default', async () => {
+    await run()
+
+    expect(core.setFailed).toHaveBeenCalledTimes(0)
+    expect(mockCfnClient).toHaveReceivedCommandTimes(
+      GetTemplateSummaryCommand,
+      0
     )
   })
 

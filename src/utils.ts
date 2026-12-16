@@ -42,9 +42,68 @@ export function parseTags(s?: string): Tag[] | undefined {
         Value: String(Value ?? '')
       }))
     }
-  } catch {
+  } catch (err) {
+    core.warning(
+      `Ignoring tags: not valid YAML or JSON (${(err as Error).message})`
+    )
     return undefined
   }
+}
+
+// A CloudFormation parameter name is alphanumeric. A line that starts with
+// "Name:" is a YAML map entry; the Key=Value format never has a colon there.
+const YAML_MAP_LINE = /^\s*['"]?[A-Za-z0-9]+['"]?\s*:(\s|$)/
+
+// Parses parameter-overrides written as a YAML (or JSON) map of
+// name: value. Returns undefined when the input is not such a map, so the
+// caller falls back to the Key=Value format.
+function parseYamlParameters(s: string): Parameter[] | undefined {
+  let parsed: unknown
+  try {
+    // FAILSAFE keeps every scalar as the exact text written (1.10 stays
+    // "1.10", true stays "true"), which is what CloudFormation expects.
+    parsed = yaml.load(s, { schema: yaml.FAILSAFE_SCHEMA })
+  } catch (err) {
+    const firstLine = s.split('\n').find(line => line.trim().length > 0)
+    if (firstLine && YAML_MAP_LINE.test(firstLine)) {
+      throw new Error(
+        `Invalid parameter-overrides: not valid YAML (${(err as Error).message})`
+      )
+    }
+    return undefined
+  }
+
+  if (parsed === null || typeof parsed !== 'object') return undefined
+
+  if (Array.isArray(parsed)) {
+    // A YAML list such as "- Name: value" is not one of the Key=Value forms
+    if (parsed.every(item => item !== null && typeof item === 'object')) {
+      throw new Error(
+        'Invalid parameter-overrides: a YAML value must be a map of name: value, not a list'
+      )
+    }
+    return undefined
+  }
+
+  const entries = Object.entries(parsed)
+  // "Name=a: b" parses as a map with key "Name=a"; that is the Key=Value format
+  if (entries.some(([key]) => key.includes('='))) return undefined
+
+  return entries.map(([key, value]) => {
+    if (value === null || value === undefined) {
+      return { ParameterKey: key, ParameterValue: '' }
+    }
+    if (typeof value === 'string') {
+      return { ParameterKey: key, ParameterValue: value }
+    }
+    if (Array.isArray(value) && value.every(item => typeof item === 'string')) {
+      // A list is sent as a comma-delimited string (CommaDelimitedList)
+      return { ParameterKey: key, ParameterValue: value.join(',') }
+    }
+    throw new Error(
+      `Invalid parameter-overrides: the value of ${key} must be a string, number, boolean or a list of them`
+    )
+  })
 }
 
 export function parseARNs(s?: string): string[] | undefined {
@@ -77,20 +136,27 @@ export function parseParameters(
   // Case 1: Empty string
   if (parameterOverrides.trim().length === 0) return undefined
 
-  // Case 2: Try URL to JSON file
+  // Case 2: Try URL to JSON file. Only file and http(s) URLs count: a YAML
+  // line such as "Env: prod" also parses as a URL with an "env:" scheme.
+  let url: URL | undefined
   try {
-    const path = new URL(parameterOverrides)
-    const rawParameters = fs.readFileSync(path, 'utf-8')
+    url = new URL(parameterOverrides)
+  } catch {
+    url = undefined
+  }
+  if (url && ['file:', 'http:', 'https:'].includes(url.protocol)) {
+    const rawParameters = fs.readFileSync(url, 'utf-8')
 
     return JSON.parse(rawParameters)
-  } catch (err) {
-    // @ts-expect-error: Object is of type 'unknown'
-    if (err.code !== 'ERR_INVALID_URL') {
-      throw err
-    }
   }
 
-  // Case 3: String format "key=value,key2=value2"
+  // Case 3: YAML or JSON map "Key: value", one per line
+  const yamlParameters = parseYamlParameters(parameterOverrides)
+  if (yamlParameters) {
+    return yamlParameters.length > 0 ? yamlParameters : undefined
+  }
+
+  // Case 4: String format "key=value,key2=value2"
   const parameters = new Map<string, string>()
   parameterOverrides
     .trim()

@@ -78,6 +78,10 @@ const createSchema = baseSchema
       .union([z.string(), z.boolean()])
       .optional()
       .transform(parseBoolean),
+    'use-previous-parameter-values': z
+      .union([z.string(), z.boolean()])
+      .optional()
+      .transform(parseBoolean),
     capabilities: z
       .string()
       .optional()

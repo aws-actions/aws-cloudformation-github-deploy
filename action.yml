@@ -21,12 +21,16 @@ inputs:
     description: "Reuse the template of the existing stack instead of providing one (default: false). Only valid when updating an existing stack, and cannot be combined with 'template'. Use it to change parameters or tags only"
     required: false
     default: false
+  use-previous-parameter-values:
+    description: "When updating an existing stack, keep the current value of every template parameter that is not set in 'parameter-overrides', instead of resetting it to the template default (default: false). Ignored when the stack is created. Requires cloudformation:GetTemplateSummary unless 'use-previous-template' is true"
+    required: false
+    default: false
   capabilities:
     description: "The comma-delimited list of stack template capabilities to acknowledge. Defaults to 'CAPABILITY_IAM'. Set to 'none' to acknowledge no capabilities"
     required: false
     default: "CAPABILITY_IAM"
   parameter-overrides:
-    description: 'The parameters to override in the stack inputs. You can pass a comma-delimited list or a file URL. Comma-delimited list has each entry formatted as <ParameterName>=<ParameterValue> or <ParameterName>="<ParameterValue>,<ParameterValue>". A JSON file can be a local file with a "file://" prefix or remote URL. The file should look like: [ { "ParameterKey": "KeyPairName", "ParameterValue": "MyKey" }]'
+    description: 'The parameters to override in the stack inputs. You can pass a YAML map (one "<ParameterName>: <ParameterValue>" per line; a list value is joined with commas), a comma-delimited list or a file URL. Comma-delimited list has each entry formatted as <ParameterName>=<ParameterValue> or <ParameterName>="<ParameterValue>,<ParameterValue>". A JSON file can be a local file with a "file://" prefix or remote URL. The file should look like: [ { "ParameterKey": "KeyPairName", "ParameterValue": "MyKey" }]'
     required: false
   no-execute-changeset:
     description: "Indicates whether to execute to the change set or have it reviewed (default: false)"
@@ -54,7 +58,7 @@ inputs:
     description: "The Amazon Resource Name (ARN) of an AWS Identity and Access Management (IAM) role that AWS CloudFormation assumes to create the stack. AWS CloudFormation uses the role's credentials to make calls on your behalf. AWS CloudFormation always uses this role for all future operations on the stack. As long as users have permission to operate on the stack, AWS CloudFormation uses this role even if the users don't have permission to pass it. Ensure that the role grants least privilege. If you don't specify a value, AWS CloudFormation uses the role that was previously associated with the stack. The caller needs iam:PassRole on this role"
     required: false
   tags:
-    description: 'Key-value pairs to associate with this stack. This input should be JSON-formatted, for example [ { "Key": "string", "Value": "string" } ]'
+    description: 'Key-value pairs to associate with this stack. Accepts a YAML map ("Owner: team", one per line), or a YAML or JSON list, for example [ { "Key": "string", "Value": "string" } ]'
     required: false
   termination-protection:
     description: "Whether to enable termination protection on the specified stack (default: false). This input is only used for stack creation, not for stack update"

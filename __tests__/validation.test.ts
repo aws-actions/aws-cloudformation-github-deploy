@@ -39,6 +39,23 @@ describe('use-previous-template validation', () => {
   })
 })
 
+describe('use-previous-parameter-values validation', () => {
+  const base = { mode: 'create-and-execute', name: 'S', template: 't.yaml' }
+
+  it('defaults to false', () => {
+    const inputs = validateAndParseInputs(base) as Record<string, unknown>
+    expect(inputs['use-previous-parameter-values']).toBe(false)
+  })
+
+  it('parses true', () => {
+    const inputs = validateAndParseInputs({
+      ...base,
+      'use-previous-parameter-values': 'true'
+    }) as Record<string, unknown>
+    expect(inputs['use-previous-parameter-values']).toBe(true)
+  })
+})
+
 describe('no-wait validation', () => {
   const base = { mode: 'create-and-execute', name: 'S', template: 't.yaml' }
 
