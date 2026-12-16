@@ -11,6 +11,8 @@ import {
   DescribeStacksCommand,
   DescribeEventsCommand,
   SetStackPolicyCommand,
+  GetTemplateSummaryCommand,
+  Parameter,
   CloudFormationServiceException
 } from '@aws-sdk/client-cloudformation'
 import { CreateChangeSetInput, CreateStackInputWithName } from './main'
@@ -337,12 +339,7 @@ export async function cleanupChangeSet(
     }
 
     if (!noDeleteFailedChangeSet) {
-      cfn.send(
-        new DeleteChangeSetCommand({
-          ChangeSetName: params.ChangeSetName,
-          StackName: params.StackName
-        })
-      )
+      await deleteChangeSet(cfn, params)
     }
 
     if (
@@ -355,6 +352,45 @@ export async function cleanupChangeSet(
     }
 
     throw new Error(failureReason)
+  }
+
+  // The waiter failed but the change set did not end in FAILED (for example it
+  // is still being created, or the waiter hit an error). Fail instead of
+  // reporting success for a change set that was never executed, and remove it
+  // so the next run can create a change set with the same name.
+  if (!noDeleteFailedChangeSet) {
+    await deleteChangeSet(cfn, params)
+  }
+  throw new Error(
+    `Change set ${params.ChangeSetName} was not executed: creation did not complete (status: ${
+      changeSetStatus.Status ?? 'UNKNOWN'
+    }${
+      changeSetStatus.StatusReason
+        ? `, reason: ${changeSetStatus.StatusReason}`
+        : ''
+    })`
+  )
+}
+
+// Best-effort delete: a failure here is logged and must not hide the result
+// of the deployment itself.
+async function deleteChangeSet(
+  cfn: CloudFormationClient,
+  params: CreateChangeSetInput
+): Promise<void> {
+  try {
+    await cfn.send(
+      new DeleteChangeSetCommand({
+        ChangeSetName: params.ChangeSetName,
+        StackName: params.StackName
+      })
+    )
+  } catch (error) {
+    core.warning(
+      `Failed to delete change set ${params.ChangeSetName}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    )
   }
 }
 
@@ -387,12 +423,18 @@ export async function updateStack(
       'Change set creation waiter failed, getting change set info anyway'
     )
 
-    // Still try to get change set info even if waiter failed
-    const changeSetInfo = await getChangeSetInfo(
-      cfn,
-      params.ChangeSetName!,
-      params.StackName!
-    )
+    // Still try to get change set info even if waiter failed. A failure here
+    // must not skip the cleanup below.
+    let changeSetInfo: ChangeSetInfo | undefined
+    try {
+      changeSetInfo = await getChangeSetInfo(
+        cfn,
+        params.ChangeSetName!,
+        params.StackName!
+      )
+    } catch (error) {
+      core.debug(`Failed to get change set info: ${error}`)
+    }
 
     const result = await cleanupChangeSet(
       cfn,
@@ -610,6 +652,11 @@ export async function deployStack(
   }
 
   if (!stack) {
+    if (params.UsePreviousParameterValues) {
+      core.info(
+        `Stack ${params.StackName} does not exist yet, so there are no previous parameter values to keep. Parameters not in parameter-overrides use the template defaults.`
+      )
+    }
     core.debug(`Creating CloudFormation Stack via Change Set`)
     const createParams = buildCreateChangeSetParams(params, changeSetName)
 
@@ -628,6 +675,13 @@ export async function deployStack(
 
   core.debug(`Updating CloudFormation Stack via Change Set`)
   const updateParams = buildUpdateChangeSetParams(params, changeSetName)
+  if (params.UsePreviousParameterValues) {
+    updateParams.Parameters = await withPreviousParameterValues(
+      cfn,
+      stack,
+      params
+    )
+  }
 
   return await updateStack(
     cfn,
@@ -640,6 +694,46 @@ export async function deployStack(
     onChangeSetReady,
     params.DisableRollback
   )
+}
+
+// Adds UsePreviousValue for every template parameter that the stack already
+// has and that parameter-overrides does not set. Parameters that are new in
+// the template are left out, so CloudFormation uses their default.
+async function withPreviousParameterValues(
+  cfn: CloudFormationClient,
+  stack: Stack,
+  params: CreateStackInputWithName
+): Promise<Parameter[] | undefined> {
+  const overrides = params.Parameters ?? []
+  const overridden = new Set(overrides.map(p => p.ParameterKey))
+  const stackKeys = new Set((stack.Parameters ?? []).map(p => p.ParameterKey))
+
+  let templateKeys: (string | undefined)[]
+  if (params.UsePreviousTemplate) {
+    // The template does not change, so its parameters are the stack's
+    templateKeys = [...stackKeys]
+  } else {
+    const summary = await cfn.send(
+      new GetTemplateSummaryCommand({
+        TemplateBody: params.TemplateBody,
+        TemplateURL: params.TemplateURL
+      })
+    )
+    templateKeys = (summary.Parameters ?? []).map(p => p.ParameterKey)
+  }
+
+  const kept = templateKeys.filter(
+    (key): key is string => !!key && !overridden.has(key) && stackKeys.has(key)
+  )
+  if (kept.length > 0) {
+    core.info(`Keeping previous values for parameters: ${kept.join(', ')}`)
+  }
+
+  const parameters = [
+    ...overrides,
+    ...kept.map(key => ({ ParameterKey: key, UsePreviousValue: true }))
+  ]
+  return parameters.length > 0 ? parameters : undefined
 }
 
 export async function setStackPolicy(

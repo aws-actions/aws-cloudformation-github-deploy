@@ -77982,7 +77982,7 @@ function getChangeSetInfo(cfn, changeSetName, stackName) {
 }
 function cleanupChangeSet(cfn, stack, params, failOnEmptyChangeSet, noDeleteFailedChangeSet, changeSetId) {
     return __awaiter(this, void 0, void 0, function* () {
-        var _a, _b;
+        var _a, _b, _c;
         const knownErrorMessages = [
             `No updates are to be performed`,
             `The submitted information didn't contain changes`
@@ -78021,16 +78021,38 @@ function cleanupChangeSet(cfn, stack, params, failOnEmptyChangeSet, noDeleteFail
                 }
             }
             if (!noDeleteFailedChangeSet) {
-                cfn.send(new client_cloudformation_1.DeleteChangeSetCommand({
-                    ChangeSetName: params.ChangeSetName,
-                    StackName: params.StackName
-                }));
+                yield deleteChangeSet(cfn, params);
             }
             if (!failOnEmptyChangeSet &&
                 knownErrorMessages.some(err => { var _a; return (_a = changeSetStatus.StatusReason) === null || _a === void 0 ? void 0 : _a.includes(err); })) {
                 return stack.StackId;
             }
             throw new Error(failureReason);
+        }
+        // The waiter failed but the change set did not end in FAILED (for example it
+        // is still being created, or the waiter hit an error). Fail instead of
+        // reporting success for a change set that was never executed, and remove it
+        // so the next run can create a change set with the same name.
+        if (!noDeleteFailedChangeSet) {
+            yield deleteChangeSet(cfn, params);
+        }
+        throw new Error(`Change set ${params.ChangeSetName} was not executed: creation did not complete (status: ${(_c = changeSetStatus.Status) !== null && _c !== void 0 ? _c : 'UNKNOWN'}${changeSetStatus.StatusReason
+            ? `, reason: ${changeSetStatus.StatusReason}`
+            : ''})`);
+    });
+}
+// Best-effort delete: a failure here is logged and must not hide the result
+// of the deployment itself.
+function deleteChangeSet(cfn, params) {
+    return __awaiter(this, void 0, void 0, function* () {
+        try {
+            yield cfn.send(new client_cloudformation_1.DeleteChangeSetCommand({
+                ChangeSetName: params.ChangeSetName,
+                StackName: params.StackName
+            }));
+        }
+        catch (error) {
+            core.warning(`Failed to delete change set ${params.ChangeSetName}: ${error instanceof Error ? error.message : String(error)}`);
         }
     });
 }
@@ -78048,8 +78070,15 @@ function updateStack(cfn_1, stack_1, params_1, failOnEmptyChangeSet_1, noExecute
         }
         catch (_e) {
             core.debug('Change set creation waiter failed, getting change set info anyway');
-            // Still try to get change set info even if waiter failed
-            const changeSetInfo = yield getChangeSetInfo(cfn, params.ChangeSetName, params.StackName);
+            // Still try to get change set info even if waiter failed. A failure here
+            // must not skip the cleanup below.
+            let changeSetInfo;
+            try {
+                changeSetInfo = yield getChangeSetInfo(cfn, params.ChangeSetName, params.StackName);
+            }
+            catch (error) {
+                core.debug(`Failed to get change set info: ${error}`);
+            }
             const result = yield cleanupChangeSet(cfn, stack, params, failOnEmptyChangeSet, noDeleteFailedChangeSet, createResponse.Id);
             return { stackId: result, changeSetInfo };
         }
@@ -78149,13 +78178,51 @@ function deployStack(cfn_1, params_1, changeSetName_1, failOnEmptyChangeSet_1, n
             throw new Error(`Cannot use 'use-previous-template': stack ${params.StackName} does not exist`);
         }
         if (!stack) {
+            if (params.UsePreviousParameterValues) {
+                core.info(`Stack ${params.StackName} does not exist yet, so there are no previous parameter values to keep. Parameters not in parameter-overrides use the template defaults.`);
+            }
             core.debug(`Creating CloudFormation Stack via Change Set`);
             const createParams = buildCreateChangeSetParams(params, changeSetName);
             return yield updateStack(cfn, { StackId: undefined }, createParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady, params.DisableRollback);
         }
         core.debug(`Updating CloudFormation Stack via Change Set`);
         const updateParams = buildUpdateChangeSetParams(params, changeSetName);
+        if (params.UsePreviousParameterValues) {
+            updateParams.Parameters = yield withPreviousParameterValues(cfn, stack, params);
+        }
         return yield updateStack(cfn, stack, updateParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady, params.DisableRollback);
+    });
+}
+// Adds UsePreviousValue for every template parameter that the stack already
+// has and that parameter-overrides does not set. Parameters that are new in
+// the template are left out, so CloudFormation uses their default.
+function withPreviousParameterValues(cfn, stack, params) {
+    return __awaiter(this, void 0, void 0, function* () {
+        var _a, _b, _c;
+        const overrides = (_a = params.Parameters) !== null && _a !== void 0 ? _a : [];
+        const overridden = new Set(overrides.map(p => p.ParameterKey));
+        const stackKeys = new Set(((_b = stack.Parameters) !== null && _b !== void 0 ? _b : []).map(p => p.ParameterKey));
+        let templateKeys;
+        if (params.UsePreviousTemplate) {
+            // The template does not change, so its parameters are the stack's
+            templateKeys = [...stackKeys];
+        }
+        else {
+            const summary = yield cfn.send(new client_cloudformation_1.GetTemplateSummaryCommand({
+                TemplateBody: params.TemplateBody,
+                TemplateURL: params.TemplateURL
+            }));
+            templateKeys = ((_c = summary.Parameters) !== null && _c !== void 0 ? _c : []).map(p => p.ParameterKey);
+        }
+        const kept = templateKeys.filter((key) => !!key && !overridden.has(key) && stackKeys.has(key));
+        if (kept.length > 0) {
+            core.info(`Keeping previous values for parameters: ${kept.join(', ')}`);
+        }
+        const parameters = [
+            ...overrides,
+            ...kept.map(key => ({ ParameterKey: key, UsePreviousValue: true }))
+        ];
+        return parameters.length > 0 ? parameters : undefined;
     });
 }
 function setStackPolicy(cfn, stackName, policy) {
@@ -79402,6 +79469,7 @@ function run() {
                 'use-previous-template': core.getInput('use-previous-template', {
                     required: false
                 }),
+                'use-previous-parameter-values': core.getInput('use-previous-parameter-values', { required: false }),
                 capabilities: core.getInput('capabilities', { required: false }),
                 'parameter-overrides': core.getInput('parameter-overrides', {
                     required: false
@@ -79554,6 +79622,7 @@ function run() {
                 IncludeNestedStacksChangeSet: inputs['include-nested-stacks-change-set'],
                 DeploymentMode: inputs['deployment-mode'],
                 UsePreviousTemplate: inputs['use-previous-template'] || undefined,
+                UsePreviousParameterValues: inputs['use-previous-parameter-values'] || undefined,
                 DeploymentConfig: inputs['deployment-config'],
                 Parameters: inputs['parameter-overrides']
             };
@@ -80061,6 +80130,10 @@ const createSchema = baseSchema
     mode: zod_1.z.enum(['create-and-execute', 'create-only']),
     template: zod_1.z.string().optional().transform(emptyToUndefined),
     'use-previous-template': zod_1.z
+        .union([zod_1.z.string(), zod_1.z.boolean()])
+        .optional()
+        .transform(utils_1.parseBoolean),
+    'use-previous-parameter-values': zod_1.z
         .union([zod_1.z.string(), zod_1.z.boolean()])
         .optional()
         .transform(utils_1.parseBoolean),
