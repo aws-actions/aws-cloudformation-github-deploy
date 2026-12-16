@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file. See [standa
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-16
+
+### Features
+
+- **Use Previous Parameter Values**: Added `use-previous-parameter-values` input to keep the current value of parameters not set in `parameter-overrides` (#237)
+- **YAML Map for Parameter Overrides**: `parameter-overrides` also accepts a YAML or JSON map (#238)
+- **No Wait**: Added `no-wait` input to return once CloudFormation accepts the execution (#239, #199)
+
+### Bug Fixes
+
+- The action waits for change set cleanup and fails when change set creation does not complete (#236)
+
 ## [2.4.0] - 2026-12-14
 
 ### Features
