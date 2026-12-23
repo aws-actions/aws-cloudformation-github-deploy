@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. See [standa
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- `termination-protection` is applied to new stacks again
+
 ## [2.5.0] - 2026-12-16
 
 ### Features
