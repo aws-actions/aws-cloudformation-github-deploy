@@ -14,6 +14,7 @@ import {
   DescribeStacksCommand,
   DeleteStackCommand,
   SetStackPolicyCommand,
+  UpdateTerminationProtectionCommand,
   GetTemplateSummaryCommand
 } from '@aws-sdk/client-cloudformation'
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
@@ -533,7 +534,56 @@ describe('Deploy CloudFormation Stack', () => {
       'stack-id',
       'arn:aws:cloudformation:us-east-1:123456789012:stack/myteststack/466df9e0-0dff-08e3-8e2f-5088487c4896'
     )
+    expect(mockCfnClient).toHaveReceivedCommandWith(
+      UpdateTerminationProtectionCommand,
+      {
+        StackName:
+          'arn:aws:cloudformation:us-east-1:123456789012:stack/myteststack/466df9e0-0dff-08e3-8e2f-5088487c4896',
+        EnableTerminationProtection: true
+      }
+    )
   })
+
+  test.each([
+    ['the input is not set', {}, false],
+    [
+      'the change set is not executed',
+      { 'termination-protection': '1', 'no-execute-changeset': '1' },
+      false
+    ],
+    ['the stack exists', { 'termination-protection': '1' }, true]
+  ])(
+    'does not enable termination protection when %s',
+    async (_, overrides, stackExists) => {
+      const inputs = createInputs(overrides)
+      jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
+        return inputs[name]
+      })
+      if (stackExists) {
+        mockCfnClient.on(DescribeStacksCommand).resolves({
+          Stacks: [
+            {
+              StackId: mockStackId,
+              StackName: 'MockStack',
+              CreationTime: new Date('2013-08-23T01:02:15.422Z'),
+              StackStatus: StackStatus.UPDATE_COMPLETE
+            }
+          ]
+        })
+      }
+
+      await run()
+
+      expect(core.setFailed).toHaveBeenCalledTimes(0)
+      expect(mockCfnClient).toHaveReceivedCommandTimes(
+        CreateChangeSetCommand,
+        1
+      )
+      expect(mockCfnClient).not.toHaveReceivedCommand(
+        UpdateTerminationProtectionCommand
+      )
+    }
+  )
 
   test('deploys the stack with disabling rollback', async () => {
     const inputs = createInputs({
