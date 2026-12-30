@@ -4,9 +4,16 @@ All notable changes to this project will be documented in this file. See [standa
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-30
+
 ### Bug Fixes
 
-- `termination-protection` is applied to new stacks again
+- `termination-protection` is applied to new stacks again (#241, thanks @Bungic)
+- Clearer error when termination protection cannot be set (#244)
+
+### Chore
+
+- Added Dependabot configuration for npm and GitHub Actions (#243)
 
 ## [2.5.0] - 2026-12-16
 
