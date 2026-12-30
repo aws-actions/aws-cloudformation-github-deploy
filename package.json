@@ -59,5 +59,11 @@
     "prettier": "3.10.2",
     "ts-jest": "29.4.15",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "glob": "^14.0.9",
+    "test-exclude": {
+      "minimatch": "^11.0.31"
+    }
   }
 }
