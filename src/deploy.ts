@@ -12,6 +12,7 @@ import {
   DescribeEventsCommand,
   SetStackPolicyCommand,
   GetTemplateSummaryCommand,
+  UpdateTerminationProtectionCommand,
   Parameter,
   CloudFormationServiceException
 } from '@aws-sdk/client-cloudformation'
@@ -692,7 +693,7 @@ export async function deployStack(
     core.debug(`Creating CloudFormation Stack via Change Set`)
     const createParams = buildCreateChangeSetParams(params, changeSetName)
 
-    return await updateStack(
+    const result = await updateStack(
       cfn,
       { StackId: undefined } as Stack,
       createParams,
@@ -704,6 +705,19 @@ export async function deployStack(
       params.DisableRollback,
       noWait
     )
+
+    // CreateChangeSet has no termination protection field. There is no stack ID
+    // if the change set was not executed.
+    if (params.EnableTerminationProtection && result.stackId) {
+      core.debug(`Enabling termination protection on ${params.StackName}`)
+      await cfn.send(
+        new UpdateTerminationProtectionCommand({
+          StackName: result.stackId,
+          EnableTerminationProtection: true
+        })
+      )
+    }
+    return result
   }
 
   core.debug(`Updating CloudFormation Stack via Change Set`)

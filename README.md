@@ -382,13 +382,14 @@ This action requires the following minimum set of permissions:
 
 The list above is what every deploy needs. Some inputs call other APIs. Add the actions below only for the inputs you use.
 
-| Input                           | Extra IAM actions                       | When needed                                                               |
-| ------------------------------- | --------------------------------------- | ------------------------------------------------------------------------- |
-| `stack-policy`                  | `cloudformation:SetStackPolicy`         | When `stack-policy` is set. The call fails without it.                    |
-| `use-previous-parameter-values` | `cloudformation:GetTemplateSummary`     | When it is true, the stack exists and `use-previous-template` is not set. |
-| `mode: delete`                  | `cloudformation:DeleteStack`            | In `delete` mode.                                                         |
-| `role-arn`                      | `iam:PassRole` on that role             | When `role-arn` is set. The caller needs it, not the role.                |
-| `s3-bucket`                     | `s3:PutObject` on the bucket and prefix | When `s3-bucket` is set and `template` is a local file.                   |
+| Input                           | Extra IAM actions                            | When needed                                                               |
+| ------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------- |
+| `stack-policy`                  | `cloudformation:SetStackPolicy`              | When `stack-policy` is set. The call fails without it.                    |
+| `termination-protection`        | `cloudformation:UpdateTerminationProtection` | When it is true and the stack is new. The call fails without it.          |
+| `use-previous-parameter-values` | `cloudformation:GetTemplateSummary`          | When it is true, the stack exists and `use-previous-template` is not set. |
+| `mode: delete`                  | `cloudformation:DeleteStack`                 | In `delete` mode.                                                         |
+| `role-arn`                      | `iam:PassRole` on that role                  | When `role-arn` is set. The caller needs it, not the role.                |
+| `s3-bucket`                     | `s3:PutObject` on the bucket and prefix      | When `s3-bucket` is set and `template` is a local file.                   |
 
 `cloudformation:DeleteStack` is also used to remove a stack stuck in `ROLLBACK_COMPLETE` before it is recreated, in any mode.
 
@@ -407,6 +408,7 @@ The action makes the following AWS CloudFormation API calls depending on the ope
 
 - `ExecuteChangeSet` - Execute the created change set
 - `SetStackPolicy` - Apply the stack policy (only when `stack-policy` is set)
+- `UpdateTerminationProtection` - Enable termination protection (only when `termination-protection` is true and the stack is new)
 - `DescribeStacks` - Get final stack status and outputs after execution
 
 **Create Only Mode:**

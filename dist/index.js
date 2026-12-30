@@ -78202,7 +78202,17 @@ function deployStack(cfn_1, params_1, changeSetName_1, failOnEmptyChangeSet_1, n
             }
             core.debug(`Creating CloudFormation Stack via Change Set`);
             const createParams = buildCreateChangeSetParams(params, changeSetName);
-            return yield updateStack(cfn, { StackId: undefined }, createParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady, params.DisableRollback, noWait);
+            const result = yield updateStack(cfn, { StackId: undefined }, createParams, failOnEmptyChangeSet, noExecuteChangeSet, noDeleteFailedChangeSet, maxWaitTime, onChangeSetReady, params.DisableRollback, noWait);
+            // CreateChangeSet has no termination protection field. There is no stack ID
+            // if the change set was not executed.
+            if (params.EnableTerminationProtection && result.stackId) {
+                core.debug(`Enabling termination protection on ${params.StackName}`);
+                yield cfn.send(new client_cloudformation_1.UpdateTerminationProtectionCommand({
+                    StackName: result.stackId,
+                    EnableTerminationProtection: true
+                }));
+            }
+            return result;
         }
         core.debug(`Updating CloudFormation Stack via Change Set`);
         const updateParams = buildUpdateChangeSetParams(params, changeSetName);
