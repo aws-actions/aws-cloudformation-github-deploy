@@ -78207,10 +78207,18 @@ function deployStack(cfn_1, params_1, changeSetName_1, failOnEmptyChangeSet_1, n
             // if the change set was not executed.
             if (params.EnableTerminationProtection && result.stackId) {
                 core.debug(`Enabling termination protection on ${params.StackName}`);
-                yield cfn.send(new client_cloudformation_1.UpdateTerminationProtectionCommand({
-                    StackName: result.stackId,
-                    EnableTerminationProtection: true
-                }));
+                try {
+                    yield cfn.send(new client_cloudformation_1.UpdateTerminationProtectionCommand({
+                        StackName: result.stackId,
+                        EnableTerminationProtection: true
+                    }));
+                }
+                catch (err) {
+                    // The stack exists at this point, so keep its ID available to later steps
+                    core.setOutput('stack-id', result.stackId);
+                    const reason = err instanceof Error ? err.message : String(err);
+                    throw new Error(`Stack ${params.StackName} (${result.stackId}) was created, but enabling termination protection failed. The role needs cloudformation:UpdateTerminationProtection. ${reason}`);
+                }
             }
             return result;
         }

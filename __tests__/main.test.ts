@@ -544,6 +544,48 @@ describe('Deploy CloudFormation Stack', () => {
     )
   })
 
+  test('enables termination protection with no-wait', async () => {
+    const inputs = createInputs({
+      'termination-protection': '1',
+      'no-wait': 'true'
+    })
+    jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
+      return inputs[name]
+    })
+
+    await run()
+
+    expect(core.setFailed).toHaveBeenCalledTimes(0)
+    expect(mockCfnClient).toHaveReceivedCommandTimes(ExecuteChangeSetCommand, 1)
+    expect(mockCfnClient).toHaveReceivedCommandWith(
+      UpdateTerminationProtectionCommand,
+      { StackName: mockStackId, EnableTerminationProtection: true }
+    )
+    expect(core.setOutput).toHaveBeenCalledWith('stack-id', mockStackId)
+  })
+
+  test('names the action and stack when termination protection fails', async () => {
+    const inputs = createInputs({ 'termination-protection': '1' })
+    jest.spyOn(core, 'getInput').mockImplementation((name: string) => {
+      return inputs[name]
+    })
+    mockCfnClient
+      .on(UpdateTerminationProtectionCommand)
+      .rejects(new Error('not authorized'))
+
+    await run()
+
+    expect(core.setOutput).toHaveBeenCalledWith(
+      'stack-id',
+      expect.stringContaining('stack/myteststack')
+    )
+    expect(core.setFailed).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /MockStack.*cloudformation:UpdateTerminationProtection.*not authorized/
+      )
+    )
+  })
+
   test.each([
     ['the input is not set', {}, false],
     [
