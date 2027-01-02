@@ -45,7 +45,7 @@
     "@vercel/ncc": "0.45.0",
     "aws-sdk-client-mock": "4.1.0",
     "aws-sdk-client-mock-jest": "4.1.0",
-    "eslint": "9.39.1",
+    "eslint": "10.17.0",
     "eslint-config-prettier": "10.1.9",
     "eslint-plugin-github": "6.1.2",
     "eslint-plugin-jest": "29.17.2",
